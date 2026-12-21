@@ -4,8 +4,10 @@ Machine access to neon1's dev surfaces. Automation signs in as a test identity i
 
 ```bash
 npm install
-AWS_PROFILE=neon1 node bin/n1.mjs signin --as neon1llc.test+acme.jdoe@gmail.com --out .auth/jdoe.json
+AWS_PROFILE=neon1 node bin/n1.mjs signin --as <test identity> --out .auth/jdoe.json
 AWS_PROFILE=neon1 node bin/n1.mjs whoami --state .auth/jdoe.json
+AWS_PROFILE=neon1 node bin/n1.mjs mail --state .auth/jdoe.json
+AWS_PROFILE=neon1 node bin/n1.mjs signin --surface bright --as <test identity> --out .auth/learner.json
 ```
 
 In Playwright, `browser.newContext({ storageState: ".auth/jdoe.json" })` opens dev already signed in.
@@ -24,6 +26,13 @@ The surface passes that answer to Cognito, and on success it sets its usual sess
 |---|---|---|
 | dev.neon1.tech gate | `machine=start`, then `machine=answer`, posted to the keyed `/__signin` address | neon1-aws-core `site/functions/dev-auth.mjs` |
 | 1NEON | `POST /1NEON/api/auth/machine` | neon1-1NEON `apps/api/src/machine.ts` |
+| Bright | `POST /bright/api/auth/machine` | neon1-bright `apps/api` |
+
+admin-dev is left off this path on purpose. It can promote releases to production, so it keeps its password and authenticator-code sign-in. Automation reaches it only with AWS administrator credentials, by creating a throwaway user.
+
+## Dev mail
+
+In dev builds, 1NEON keeps mail to plus-aliases of the test inboxes for three days instead of sending it. `n1 mail` reads it, with its links, as that identity (`apps/api/src/devmail.ts`). The bare inboxes, and everyone else, still get real mail.
 
 ## Why it's safe with the code public
 
@@ -31,7 +40,7 @@ The design holds even when every line here is read by an attacker. What protects
 
 - **The key.** A 256-bit secret in SSM (`/1neon/dev/machine_key`) and the operator's Keychain, never in code, logs, or Terraform state. Without it, no answer can be computed.
 - **Who may sign in.** The trigger admits only the test inboxes Terraform passes to it, and their plus-aliases. Real people's accounts are refused even with the key.
-- **Where it runs.** Only dev pools get the trigger, and only dev app clients allow `CUSTOM_AUTH`. A production build of 1NEON doesn't contain the machine route at all. `npm run check` fails if it ever does, and a dev build refuses to start in production.
+- **Where it runs.** Only dev pools get the trigger, and only dev app clients allow `CUSTOM_AUTH`. Production builds of 1NEON and Bright don't contain the machine route at all. Each repository's `npm run check` fails if one ever does, and a dev build of 1NEON refuses to start in production.
 - **One use per challenge.** Each nonce is random and single-use. An answer is bound to one pool, one identity, and one nonce, so a captured answer can't be replayed or moved.
 - **Same doors as people.** A machine session goes through the same invite check and session record as a person's. The gate still requires membership in `dev-access`.
 - **An audit trail.** Every attempt is logged by the trigger with its pool and result, never with the address or the answer.
