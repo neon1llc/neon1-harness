@@ -29,7 +29,7 @@ The surface passes that answer to Cognito, and on success it sets its usual sess
 | 1NEON | `POST /1NEON/api/auth/machine` | neon1-1NEON `apps/api/src/machine.ts` |
 | Bright | `POST /bright/api/auth/machine` | neon1-bright `apps/api` |
 
-`n1 signup` makes a free 1NEON account for a test alias that has none. The machine answer stands in for the public form's bot check, rate limits, and emailed code; the form's fields are checked the same way, and the account is made by the same claim a code would make.
+`n1 signup` makes a free 1NEON account for a test alias that has none. The machine answer stands in for the public form's bot check, rate limits, and emailed code; the form's fields are checked the same way, and the account is made by the same claim a code would make. Its organization is marked test, and a machine session in a test organization skips 1NEON's pacing limits (change counters, chat pacing, assessment saves), so replays can compress days into minutes (`apps/api/src/replay.ts`). Content rules, quotas and permissions still apply.
 
 admin-dev is left off this path on purpose. It can promote releases to production, so it keeps its password and authenticator-code sign-in. Automation reaches it only with AWS administrator credentials, by creating a throwaway user.
 
