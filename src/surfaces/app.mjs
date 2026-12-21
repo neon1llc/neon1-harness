@@ -16,13 +16,14 @@ export async function api(jar, site, base, path, init = {}) {
   return res;
 }
 
-/** Signs in to the app at `base` as `identity` */
-export async function signIn({ jar, site, base, key, identity }) {
+/** Signs in to the app at `base` as `identity`. With `signup` (1NEON's sign-up form fields: name, kind, org, ...),
+ * a test alias with no account signs up as a free prospect instead, with no emailed code */
+export async function signIn({ jar, site, base, key, identity, signup }) {
   const call = (b) => api(jar, site, base, "/auth/machine", { method: "POST", body: JSON.stringify(b) });
-  const started = await call({ op: "start", email: identity });
+  const started = await call({ op: "start", email: identity, ...(signup ? { signup: true } : {}) });
   if (started.status !== 200) throw new Error(`${base} refused the machine start (${started.status})`);
   const c = await started.json();
-  const done = await call({ op: "answer", email: identity, session: c.session, answer: answer(key, identity, c) });
+  const done = await call({ op: "answer", email: identity, session: c.session, answer: answer(key, identity, c), ...(signup ? { signup } : {}) });
   const body = await done.json().catch(() => ({}));
   if (body.step !== "done") throw new Error(`${base} refused the machine answer (${done.status} ${body.step ?? body.error ?? ""})`);
 }

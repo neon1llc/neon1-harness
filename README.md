@@ -7,6 +7,7 @@ npm install
 AWS_PROFILE=neon1 node bin/n1.mjs signin --as <test identity> --out .auth/jdoe.json
 AWS_PROFILE=neon1 node bin/n1.mjs whoami --state .auth/jdoe.json
 AWS_PROFILE=neon1 node bin/n1.mjs mail --state .auth/jdoe.json
+AWS_PROFILE=neon1 node bin/n1.mjs signup --as <unused test alias> --name "Free One" --out .auth/free.json
 AWS_PROFILE=neon1 node bin/n1.mjs signin --surface bright --as <test identity> --out .auth/learner.json
 ```
 
@@ -27,6 +28,8 @@ The surface passes that answer to Cognito, and on success it sets its usual sess
 | dev.neon1.tech gate | `machine=start`, then `machine=answer`, posted to the keyed `/__signin` address | neon1-aws-core `site/functions/dev-auth.mjs` |
 | 1NEON | `POST /1NEON/api/auth/machine` | neon1-1NEON `apps/api/src/machine.ts` |
 | Bright | `POST /bright/api/auth/machine` | neon1-bright `apps/api` |
+
+`n1 signup` makes a free 1NEON account for a test alias that has none. The machine answer stands in for the public form's bot check, rate limits, and emailed code; the form's fields are checked the same way, and the account is made by the same claim a code would make.
 
 admin-dev is left off this path on purpose. It can promote releases to production, so it keeps its password and authenticator-code sign-in. Automation reaches it only with AWS administrator credentials, by creating a throwaway user.
 
