@@ -9,6 +9,7 @@ AWS_PROFILE=neon1 node bin/n1.mjs whoami --state .auth/jdoe.json
 AWS_PROFILE=neon1 node bin/n1.mjs mail --state .auth/jdoe.json
 AWS_PROFILE=neon1 node bin/n1.mjs signup --as <unused test alias> --name "Free One" --out .auth/free.json
 AWS_PROFILE=neon1 node bin/n1.mjs signin --surface bright --as <test identity> --out .auth/learner.json
+AWS_PROFILE=neon1 node bin/n1.mjs reset --state .auth/super.json --org <test org slug> [--keep people,settings,files] [--days 14]
 ```
 
 In Playwright, `browser.newContext({ storageState: ".auth/jdoe.json" })` opens dev already signed in.
@@ -59,3 +60,7 @@ Settings live in one SSM SecureString, `/neon1-harness/<env>/config` (`N1_ENV`, 
 The key is taken from `N1_MACHINE_KEY`, then the Keychain, then SSM. Sessions are written with mode 600, and `.auth/` is ignored by git.
 
 To rotate the key, put a new value in SSM and the Keychain. The trigger picks it up within five minutes.
+
+## Resetting a test organization
+
+`n1 reset` clears a test organization for a scenario re-run, as super, through 1NEON's own Reset (`POST /orgs/:tid/reset`). It keeps the organization's name, client ID, and agreements, plus whatever `--keep` names, and the cleared records stay restorable from Clients > Archived for `--days` (default 14, at most 90 for a test organization). It refuses organizations not marked as tests; a client's reset needs its written request and is done in the portal. The super session must be fresh (signed in within ten minutes).
