@@ -51,6 +51,10 @@ The design holds even when every line here is read by an attacker. What protects
 - **Same doors as people.** A machine session goes through the same invite check and session record as a person's. The gate still requires membership in `dev-access`.
 - **An audit trail.** Every attempt is logged by the trigger with its pool and result, never with the address or the answer.
 
+## Chaos tests
+
+`chaos/kc.mjs` (editable Knowledge Center pages) and `chaos/surfaces.mjs` (portal, Bright, Neo, consent banner) reload, go Back and Forward, drop the connection, and slow the network on dev, then check the page still works. Writes are refused. Sign in to `.auth/` first; options are in each file's header.
+
 ## Configuration
 
 Settings live in one SSM SecureString, `/neon1-harness/<env>/config` (`N1_ENV`, default `dev`). Set `N1_CONFIG_FILE` to use a JSON file instead:
