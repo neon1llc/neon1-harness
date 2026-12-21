@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // bin/n1.mjs - Signs automation in to neon1's dev surfaces as a test identity and saves the session for Playwright.
-// Usage: n1 signin --as neon1llc.test+acme.jdoe@gmail.com --out .auth/jdoe.json
+// Usage: n1 signin --as test+acme.jdoe@example.com --out .auth/jdoe.json
 
 
 import { parseArgs } from "node:util";
