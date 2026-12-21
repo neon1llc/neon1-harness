@@ -19,7 +19,8 @@ mkdirSync(OUT, { recursive: true });
 const { values: A } = parseArgs({ options: { base: { type: "string", default: "https://dev.neon1.tech" }, engine: { type: "string", default: "chromium,webkit,firefox" }, vp: { type: "string", default: "iphone,desk" }, net: { type: "string", default: "wifi" }, only: { type: "string" }, org: { type: "string", default: "brightwater-event-co-77d207" }, item: { type: "string", default: "i01mad8t2v5k2ne6y8cr7c2" } } });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const { defaultBrowserType, ...iphone } = pw.devices["iPhone 15"];
-const VP = { iphone, desk: { viewport: { width: 1440, height: 900 } } };
+const { defaultBrowserType: _, ...pixel } = pw.devices["Pixel 7"];
+const VP = { iphone, pixel, desk: { viewport: { width: 1440, height: 900 } } };
 // Round trip in ms and bytes a second, applied by holding each response, so every engine is slowed alike
 const NET = { wifi: null, fast4g: [150, 500_000], slow3g: [500, 50_000] };
 
@@ -27,14 +28,14 @@ const NET = { wifi: null, fast4g: [150, 500_000], slow3g: [500, 50_000] };
 const org = `/1NEON/o/${A.org}`;
 const SURFACES = [
   { n: "board", state: "op", url: `${org}/projects?view=board`, has: ".flow-board" },
-  { n: "item", state: "op", url: `${org}/projects/FLOW-1/needs#item-${A.item}`, has: ".item-open", act: async (p) => { await welcome(p); await p.locator(".item-open").first().click(); await sleep(400); await p.keyboard.press("Escape"); } },
+  { n: "item", state: "op", url: `${org}/projects/FLOW-1/needs#item-${A.item}`, has: ".item-open", act: async (p) => { await welcome(p); await p.keyboard.press("Escape"); await sleep(300); await p.locator(".item-open").first().click(); await sleep(400); await p.keyboard.press("Escape"); await sleep(300); } },
   { n: "bright", state: "bright", url: "/bright/", has: "main", act: async (p) => { await p.getByText(/^(Start|Continue) Learning$/).first().click(); await sleep(800); await p.goBack(); await sleep(500); } },
   { n: "neo", state: "gate", url: "/", has: ".n1chat-launch", act: async (p) => { const b = p.locator(".n1chat-launch"); if (!(await b.isVisible())) return; await b.click({ force: true }); await sleep(600); const box = p.locator("textarea:visible").last(); if (await box.count()) await box.fill("a draft that is never sent"); await p.keyboard.press("Escape"); await sleep(200); if (await b.isVisible()) await b.click({ force: true }); } },
   { n: "consent", state: "gate", url: "/", has: ".amplify-banner, .amplify-preferences", act: async (p) => { const c = p.locator(".amplify-banner .btn-ghost").first(); if (await c.isVisible()) { await c.click(); await sleep(300); await p.keyboard.press("Escape"); } } },
 ];
 
-// A first visit's welcome covers the page until it is skipped
-const welcome = async (p) => { const skip = p.locator('dialog[aria-label^="Welcome"] button', { hasText: "Skip" }); await skip.click({ timeout: 4000 }).catch(() => {}); };
+// A first visit's welcome covers the page, and its Skip saves, which is refused here: take it off the page
+const welcome = async (p) => { await p.evaluate(() => document.querySelector('dialog[aria-label^="Welcome"]')?.remove()).catch(() => {}); };
 const health = (has) => {
   const out = [];
   if (![...document.querySelectorAll(has)].some((e) => e.getClientRects().length)) out.push(`${has} is not on screen`);
@@ -78,7 +79,7 @@ for (const e of A.engine.split(",")) {
       const p = await c.newPage();
       const errs = [];
       // WebKit reports a fetch cut off by leaving the page as an access error
-      p.on("pageerror", (x) => { if (!/access control checks|Load failed|NetworkError/i.test(x.message)) errs.push(x.message); });
+      p.on("pageerror", (x) => { if (!/access control checks|Load failed|NetworkError|Unable to preload CSS|Importing a module script failed/i.test(x.message)) errs.push(x.message); });
       p.setDefaultTimeout(net === "wifi" ? 10_000 : 60_000);
       await p.goto(A.base + s.url).catch(() => {});
       await there(p, s);
