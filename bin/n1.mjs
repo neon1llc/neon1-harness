@@ -23,6 +23,9 @@ const HELP = `n1 - machine access to neon1's dev surfaces
   n1 signup --as <email> --name <name> [--kind individual|business|...] [--org <name>] [--out <file>]
       Sign a test alias with no account up for a free 1NEON account, with no emailed code.
       --form '<json>' passes any other sign-up fields (place, link, found, ...).
+  n1 clock --state <file> --org <tid> [--advance 3d]
+      A test organization's own clock: read it, or move it forward (m, h, d) and run its timed passes
+      (quiet-prospect and inactivity emails, decision and invoice reminders, held requests).
   n1 whoami --state <file>
       Who a saved session is, according to 1NEON.
   n1 mail --state <file> [--to <email>] [--limit <n>]
@@ -50,7 +53,7 @@ function load(file, site) {
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { as: { type: "string" }, surface: { type: "string", default: "1neon" }, out: { type: "string" }, state: { type: "string" }, name: { type: "string" }, kind: { type: "string", default: "individual" }, org: { type: "string" }, form: { type: "string" }, to: { type: "string" }, limit: { type: "string" }, keep: { type: "string" }, days: { type: "string" }, note: { type: "string" }, help: { type: "boolean", short: "h" } },
+  options: { as: { type: "string" }, surface: { type: "string", default: "1neon" }, out: { type: "string" }, state: { type: "string" }, name: { type: "string" }, kind: { type: "string", default: "individual" }, org: { type: "string" }, form: { type: "string" }, org: { type: "string" }, advance: { type: "string" }, to: { type: "string" }, limit: { type: "string" }, keep: { type: "string" }, days: { type: "string" }, note: { type: "string" }, help: { type: "boolean", short: "h" } },
 });
 const [command] = positionals;
 
@@ -80,6 +83,13 @@ if (command === "signin") {
   await signIn({ jar, site, base: APPS["1neon"], key, identity: values.as.toLowerCase(), signup });
   if (values.out) save(values.out, jar.state());
   console.log(`signed up on ${site} as ${values.as}${values.out ? ` -> ${values.out}` : ""}`);
+} else if (command === "clock") {
+  if (!values.state || !values.org) throw new Error("clock needs --state <file> and --org <tid>");
+  const init = values.advance ? { method: "POST", body: JSON.stringify({ advance: values.advance }) } : {};
+  const res = await api(load(values.state, site), site, APPS["1neon"], `/t/${values.org}/dev/clock`, init);
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`clock refused (${res.status} ${out.error ?? ""})`);
+  console.log(JSON.stringify(out));
 } else if (command === "whoami") {
   if (!values.state) throw new Error("whoami needs --state <file>");
   const res = await api(load(values.state, site), site, APPS["1neon"], "/me");
