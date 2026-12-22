@@ -102,12 +102,20 @@ for (const e of events) {
       }
       st.clockMs = st.clockMs ?? 0;
       let behind = Math.min(t - Date.now(), 1100 * 864e5) - st.clockMs;
-      for (const [unit, ms] of [["d", 864e5], ["h", 36e5], ["m", 6e4]]) {
-        const n = Math.min(Math.floor(behind / ms), 9999);
-        if (n < 1 || (unit === "m" && behind < 36e5 && st.clockMs > 0 && n < 30)) continue;
+      // Up to three days a call, so each call's daily passes finish well inside the request's time limit
+      for (let guard = 0, fails = 0; guard < 400 && fails < 3 && behind >= 6e4; guard++) {
+        const [unit, ms] = behind >= 864e5 ? ["d", 864e5] : behind >= 36e5 ? ["h", 36e5] : ["m", 6e4];
+        const n = unit === "d" ? Math.min(Math.floor(behind / ms), 3) : Math.min(Math.floor(behind / ms), 9999);
+        if (unit === "m" && behind < 36e5 && st.clockMs > 0 && n < 30) break;
         const cr = await fetch(`${SITE}/t/${st.bound["org:main"]}/dev/clock`, { method: "POST", headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(OP) }, body: JSON.stringify({ advance: `${n}${unit}` }) });
-        if (cr.status < 300) { st.clockMs += n * ms; behind -= n * ms; }
         (st.clockLog ??= []).push({ seq: e.seq, advance: `${n}${unit}`, status: cr.status });
+        if (cr.status < 300) { st.clockMs += n * ms; behind -= n * ms; continue; }
+        // A failed call may still have moved the clock (a timeout after the write): take the server's word and go on
+        fails++;
+        const g = await fetch(`${SITE}/t/${st.bound["org:main"]}/dev/clock`, { headers: { "x-1neon": "1", cookie: jar(OP) } });
+        if (!g.ok) break;
+        st.clockMs = (await g.json()).offsetMs;
+        behind = Math.min(t - Date.now(), 1100 * 864e5) - st.clockMs;
       }
       st.clockDays = Math.floor(st.clockMs / 864e5);
       // Check it: after any advance the org's own now should sit within an hour of the event's time
