@@ -3,7 +3,7 @@
 //          [--clock] [--reset] [--cases <dir>] [--state-dir <dir>]
 // Without --clock dev runs on the real clock, so scenario dates are not reproduced; statuses, bindings and replies are.
 // With --clock the test org's own clock follows the scenario's gaps. State is state-<CASE>.json in --state-dir (default: working dir).
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -82,6 +82,18 @@ if (args.includes("--reset")) {
 }
 let lastUpload = st.lastUpload;
 let clockRead = false;
+// A day's budget of test-clock advances across every run on this machine. Each advance makes the API run an org's
+// daily passes, which is what costs money when runs repeat unattended (92,000 calls cost about $20 on 2026-12-22).
+// One full pass over the cases needs about 20,000. N1_CLOCK_BUDGET raises or lowers it; 0 turns the cap off
+const CLOCK_BUDGET = Number(process.env.N1_CLOCK_BUDGET ?? 30000);
+const CLOCK_TALLY = resolve(homedir(), ".cache", "neon1-harness", `clock-${new Date().toISOString().slice(0, 10)}.tally`);
+function spendClock() {
+  if (!CLOCK_BUDGET) return;
+  mkdirSync(resolve(CLOCK_TALLY, ".."), { recursive: true });
+  appendFileSync(CLOCK_TALLY, ".");
+  const used = statSync(CLOCK_TALLY).size;
+  if (used > CLOCK_BUDGET) { console.error(`clock budget spent: ${used} test-clock advances today, over ${CLOCK_BUDGET}. Set N1_CLOCK_BUDGET to go on`); process.exit(3); }
+}
 for (const e of events) {
   if (e.seq < Math.max(from, st.next) || e.seq > to) continue;
   const res = { seq: e.seq, actor: e.actor, fit: e.fit };
@@ -110,6 +122,7 @@ for (const e of events) {
         const [unit, ms] = behind >= 864e5 ? ["d", 864e5] : behind >= 36e5 ? ["h", 36e5] : ["m", 6e4];
         const n = unit === "d" ? Math.min(Math.floor(behind / ms), 3) : Math.min(Math.floor(behind / ms), 9999);
         if (unit === "m" && behind < 36e5 && st.clockMs > 0 && n < 30) break;
+        spendClock();
         const cr = await fetch(`${SITE}/t/${st.bound["org:main"]}/dev/clock`, { method: "POST", headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(OP) }, body: JSON.stringify({ advance: `${n}${unit}`, ...(quiet ? { quiet: true } : {}) }) });
         (st.clockLog ??= []).push({ seq: e.seq, advance: `${n}${unit}`, status: cr.status, ...(quiet ? { quiet: true } : {}) });
         if (cr.status < 300) { st.clockMs += n * ms; behind -= n * ms; continue; }
