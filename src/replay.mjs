@@ -226,6 +226,7 @@ for (const e of events) {
     res.status = r.status; res.expected = e.expect?.status ?? 200;
     if (r.status < 300) {
       if (e.call.bind) { const v = pick(reply, e.call.pick ?? "id"); if (v) st.bound[e.call.bind] = v; }
+      for (const [k, at] of Object.entries(e.call.binds ?? {})) { const v = pick(reply, at); if (v) st.bound[k] = v; }
       if (reply?.upload && reply?.doc && !st.uploaded?.[reply.doc.id]) {
         const up = await fetch(reply.upload, { method: "PUT", headers: { "content-type": reply.doc.contentType ?? "application/octet-stream", "if-none-match": "*" }, body: new Uint8Array(reply.doc.size ?? 1) });
         (st.uploaded ??= {})[reply.doc.id] = up.status; res.note = `stand-in bytes sent (${up.status})`;
