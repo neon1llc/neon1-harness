@@ -212,7 +212,7 @@ for (const e of events) {
         text = await r.text(); res.note = "org name taken; created as replay copy";
         // An archived copy keeps its name until it's purged, so a reset run takes the tag too
         if (r.status === 409 && TAG) {
-          r = await fetch(SITE + path, { method: "POST", headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(email) }, body: JSON.stringify({ ...body, name: `${body.name} (replay ${TAG})` }) });
+          r = await fetch(SITE + path, { method: "POST", headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(email) }, body: JSON.stringify({ ...body, name: `${body.name} (replay ${TAG})`, slug: `${body.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30)}-r-${TAG}`.toLowerCase().replace(/[^a-z0-9-]/g, "") }) });
           text = await r.text(); res.note = `org name taken; created as replay ${TAG} copy`;
         }
       }
