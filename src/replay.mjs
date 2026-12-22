@@ -198,7 +198,8 @@ for (const e of events) {
         r = await fetch(SITE + path, { method: e.call.method, headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(email) }, body: body === undefined ? undefined : JSON.stringify(body) });
         text = await r.text(); res.note = "waited for file scan";
       }
-      if (r.status === 409 && /changed since you opened/.test(text) && body && "version" in body && /\/items\/[^/?]+$/.test(path)) {
+        // A case that expects the 409 (a stale edit on purpose) keeps it
+      if (r.status === 409 && e.expect?.status !== 409 && /changed since you opened/.test(text) && body && "version" in body && /\/items\/[^/?]+$/.test(path)) {
         // Re-read the version from the project payload (no single-item read) and retry once
         const pm = /^(\/t\/[^/]+\/projects\/[^/]+)\/items\/([^/?]+)$/.exec(path);
         const pj = await (await fetch(SITE + pm[1], { headers: { "x-1neon": "1", cookie: jar(email) } })).json().catch(() => ({}));
