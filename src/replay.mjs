@@ -159,6 +159,12 @@ for (const e of events) {
     else {
       r = await fetch(SITE + path, { method: e.call.method, headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(email) }, body: body === undefined ? undefined : JSON.stringify(body) });
       text = await r.text();
+      // A deploy or a throttled table answers 503 and saves nothing: wait and try again
+      for (let i = 0; i < 3 && r.status === 503; i++) {
+        await new Promise((ok) => setTimeout(ok, 5000 * (i + 1)));
+        r = await fetch(SITE + path, { method: e.call.method, headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(email) }, body: body === undefined ? undefined : JSON.stringify(body) });
+        text = await r.text(); res.note = "retried after 503";
+      }
       // An approval needs a proof from the last ten minutes, and a long run outlives its first sign-in: sign in again, retry once
       if (r.status === 403 && /fresh_auth_required/.test(text)) {
         delete jars[email];
