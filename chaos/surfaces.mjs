@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 
-const pw = await import(process.env.PLAYWRIGHT || join(process.env.HOME, ".ai/tools/skills/polish/scripts/ui-audit/node_modules/playwright/index.mjs"));
+const pw = await import(process.env.PLAYWRIGHT || 'playwright');
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "out/surfaces");
 mkdirSync(OUT, { recursive: true });

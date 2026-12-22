@@ -5,13 +5,20 @@
   "description": "Machine access to neon1's dev surfaces: sign in as a test identity, without email codes or passkeys.",
   "type": "module",
   "license": "MIT",
-  "bin": { "n1": "bin/n1.mjs" },
-  "engines": { "node": ">=22" },
+  "bin": {
+    "n1": "bin/n1.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "test": "node --test",
     "check": "npm test && node bin/n1.mjs --help >/dev/null"
   },
   "dependencies": {
     "@aws-sdk/client-ssm": "3.957.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
   }
 }

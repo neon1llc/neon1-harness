@@ -5,7 +5,7 @@
 // Usage: node kc.mjs --base https://dev.neon1.tech --state .auth/gate.json [--engine webkit,chromium,firefox] [--vp iphone,pixel,desk]
 //   [--net wifi,fast4g,slow3g] [--docs intake,proposal] [--only substr]
 import path from 'node:path'; import fs from 'node:fs'; import { fileURLToPath } from 'node:url';
-const pw = await import(process.env.PLAYWRIGHT || path.join(process.env.HOME, '.ai/tools/skills/polish/scripts/ui-audit/node_modules/playwright/index.mjs'));
+const pw = await import(process.env.PLAYWRIGHT || 'playwright');
 const HERE = path.dirname(fileURLToPath(import.meta.url)), OUT = path.join(HERE, '../out/kc'); fs.mkdirSync(OUT, { recursive: true });
 const A = Object.fromEntries(process.argv.slice(2).join(' ').split(/(?:^| )--/).filter(Boolean).map((s) => { const [k, ...v] = s.trim().split(/\s+/); return [k, v.join(' ')]; }));
 const BASE = A.base || 'http://127.0.0.1:8812', STATE = BASE.includes('127.') ? undefined : A.state;

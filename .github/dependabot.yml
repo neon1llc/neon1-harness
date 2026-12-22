@@ -1,0 +1,10 @@
+# .github/dependabot.yml - Monthly update PRs, minor and patch grouped.
+
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: / github-actions:directory:_/
+    schedule: { interval: monthly }
+    open-pull-requests-limit: 2
+    groups:
+      all: { patterns: ["*"], update-types: [minor, patch] }
