@@ -81,6 +81,7 @@ if (args.includes("--reset")) {
   Object.assign(st, { bound: {}, versions: {}, results: [], next: 0 });
 }
 let lastUpload = st.lastUpload;
+let clockRead = false;
 for (const e of events) {
   if (e.seq < Math.max(from, st.next) || e.seq > to) continue;
   const res = { seq: e.seq, actor: e.actor, fit: e.fit };
@@ -89,20 +90,27 @@ for (const e of events) {
     const email = e.actor === "op" ? OP : emailOf[e.actor];
     // The org's test clock follows the scenario's gaps, so timed passes (reminders, nudges, notices) run as they would have
     if (CLOCK && st.bound["org:main"]) {
+      // Keep the org's clock at the scenario's elapsed time since the org's first event. Tracking the total, not each
+      // gap, stops the hours and sub-hour gaps that each step would drop from adding up (a 10-business-day notice
+      // period then lands where the scenario puts it)
       const t = Date.parse(e.at);
-      st.lastAt = st.lastAt ?? t;
-      const gap = t - st.lastAt;
-      if (gap >= 3600e3) {
-        const days = Math.floor(gap / 864e5), hrs = Math.floor((gap % 864e5) / 36e5);
-        const left = 400 - (st.clockDays ?? 0);
-        const adv = days >= 1 ? `${Math.min(days, left)}d` : `${hrs}h`;
-        if (left > 0) {
-          const cr = await fetch(`${SITE}/t/${st.bound["org:main"]}/dev/clock`, { method: "POST", headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(OP) }, body: JSON.stringify({ advance: adv }) });
-          st.clockDays = (st.clockDays ?? 0) + (days >= 1 ? Math.min(days, left) : 0);
-          (st.clockLog ??= []).push({ seq: e.seq, advance: adv, status: cr.status });
-        }
+      st.clockFrom = st.clockFrom ?? Date.parse(events[0].at);
+      // Once a run, take how far the org's clock already runs ahead from the server
+      if (!clockRead) {
+        const g = await fetch(`${SITE}/t/${st.bound["org:main"]}/dev/clock`, { headers: { "x-1neon": "1", cookie: jar(OP) } });
+        if (g.ok) st.clockMs = (await g.json()).offsetMs;
+        clockRead = true;
       }
-      st.lastAt = Math.max(st.lastAt, t);
+      st.clockMs = st.clockMs ?? 0;
+      let behind = Math.min(t - st.clockFrom, 400 * 864e5) - st.clockMs;
+      for (const [unit, ms] of [["d", 864e5], ["h", 36e5], ["m", 6e4]]) {
+        const n = Math.min(Math.floor(behind / ms), 9999);
+        if (n < 1 || (unit === "m" && behind < 36e5 && st.clockMs > 0 && n < 30)) continue;
+        const cr = await fetch(`${SITE}/t/${st.bound["org:main"]}/dev/clock`, { method: "POST", headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(OP) }, body: JSON.stringify({ advance: `${n}${unit}` }) });
+        if (cr.status < 300) { st.clockMs += n * ms; behind -= n * ms; }
+        (st.clockLog ??= []).push({ seq: e.seq, advance: `${n}${unit}`, status: cr.status });
+      }
+      st.clockDays = Math.floor(st.clockMs / 864e5);
     }
     // Versions move with side effects (sign-ins, files, other edits): read each named record's latest just before the call
     for (const m of JSON.stringify(e.call.body ?? null).matchAll(/\{v:([a-z]+):([a-z0-9-]+)\}/g)) {
