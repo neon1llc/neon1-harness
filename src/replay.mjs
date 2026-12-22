@@ -101,7 +101,7 @@ for (const e of events) {
         clockRead = true;
       }
       st.clockMs = st.clockMs ?? 0;
-      let behind = Math.min(t - Date.now(), 400 * 864e5) - st.clockMs;
+      let behind = Math.min(t - Date.now(), 1100 * 864e5) - st.clockMs;
       for (const [unit, ms] of [["d", 864e5], ["h", 36e5], ["m", 6e4]]) {
         const n = Math.min(Math.floor(behind / ms), 9999);
         if (n < 1 || (unit === "m" && behind < 36e5 && st.clockMs > 0 && n < 30)) continue;
@@ -110,6 +110,16 @@ for (const e of events) {
         (st.clockLog ??= []).push({ seq: e.seq, advance: `${n}${unit}`, status: cr.status });
       }
       st.clockDays = Math.floor(st.clockMs / 864e5);
+      // Check it: after any advance the org's own now should sit within an hour of the event's time
+      if ((st.clockLog ?? []).some((x) => x.seq === e.seq)) {
+        const g = await fetch(`${SITE}/t/${st.bound["org:main"]}/dev/clock`, { headers: { "x-1neon": "1", cookie: jar(OP) } });
+        if (g.ok) {
+          const { offsetMs, now: orgNow } = await g.json();
+          st.clockMs = offsetMs;
+          const off = Date.parse(orgNow) - t;
+          if (Math.abs(off) > 36e5) { console.log(`clock off at ${e.seq}: org ${orgNow}, event ${e.at}`); (st.clockDrift ??= []).push({ seq: e.seq, offHours: Math.round(off / 36e5) }); }
+        }
+      }
     }
     // Versions move with side effects (sign-ins, files, other edits): read each named record's latest just before the call
     for (const m of JSON.stringify(e.call.body ?? null).matchAll(/\{v:([a-z]+):([a-z0-9-]+)\}/g)) {
