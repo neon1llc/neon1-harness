@@ -18,6 +18,8 @@ const OUT = join(ROOT, "out/surfaces");
 mkdirSync(OUT, { recursive: true });
 const { values: A } = parseArgs({ options: { base: { type: "string", default: "https://dev.neon1.tech" }, engine: { type: "string", default: "chromium,webkit,firefox" }, vp: { type: "string", default: "iphone,desk" }, net: { type: "string", default: "wifi" }, only: { type: "string" }, org: { type: "string", default: "brightwater-event-co-77d207" }, item: { type: "string", default: "i01mad8t2v5k2ne6y8cr7c2" } } });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Device profiles; Playwright's defaultBrowserType is dropped so every engine can use each one
 const { defaultBrowserType, ...iphone } = pw.devices["iPhone 15"];
 const { defaultBrowserType: _, ...pixel } = pw.devices["Pixel 7"];
 const VP = { iphone, pixel, desk: { viewport: { width: 1440, height: 900 } } };
@@ -60,6 +62,7 @@ const CASES = [
   { n: "resize", run: async (p) => { const v = p.viewportSize(); for (const z of [{ width: v.height, height: v.width }, { width: 320, height: 568 }, v]) { await p.setViewportSize(z); await sleep(500); } } },
 ];
 
+// Runs every engine, viewport, surface and scenario, or only the named ones, and counts results
 const pick = (list, names) => (names ? list.filter((x) => names.split(",").includes(x.n)) : list);
 let pass = 0, fail = 0;
 for (const e of A.engine.split(",")) {
@@ -70,6 +73,7 @@ for (const e of A.engine.split(",")) {
     const id = `${e}/${v}/${net}/${s.n}/${k.n}`;
     let res = [];
     try {
+      // Refuse writes other than sign-in; on a slow network, hold each response for its round trip and size
       await c.route("**/*", async (r) => {
         const q = r.request();
         if (q.method() !== "GET" && !/\/api\/auth\//.test(q.url())) return r.abort();
