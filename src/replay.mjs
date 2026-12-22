@@ -159,6 +159,12 @@ for (const e of events) {
     else {
       r = await fetch(SITE + path, { method: e.call.method, headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(email) }, body: body === undefined ? undefined : JSON.stringify(body) });
       text = await r.text();
+      // An approval needs a proof from the last ten minutes, and a long run outlives its first sign-in: sign in again, retry once
+      if (r.status === 403 && /fresh_auth_required/.test(text)) {
+        delete jars[email];
+        r = await fetch(SITE + path, { method: e.call.method, headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(email) }, body: body === undefined ? undefined : JSON.stringify(body) });
+        text = await r.text(); res.note = "signed in again for a fresh approval";
+      }
       for (let i = 0; i < 12 && r.status === 409 && /still being checked/.test(text); i++) {
         await new Promise((ok) => setTimeout(ok, 10000));
         r = await fetch(SITE + path, { method: e.call.method, headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(email) }, body: body === undefined ? undefined : JSON.stringify(body) });
