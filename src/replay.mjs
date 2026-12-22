@@ -180,6 +180,11 @@ for (const e of events) {
         const b2 = { ...body, name: `${body.name} (replay)` };
         r = await fetch(SITE + path, { method: "POST", headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(email) }, body: JSON.stringify(b2) });
         text = await r.text(); res.note = "org name taken; created as replay copy";
+        // An archived copy keeps its name until it's purged, so a reset run takes the tag too
+        if (r.status === 409 && TAG) {
+          r = await fetch(SITE + path, { method: "POST", headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(email) }, body: JSON.stringify({ ...body, name: `${body.name} (replay ${TAG})` }) });
+          text = await r.text(); res.note = `org name taken; created as replay ${TAG} copy`;
+        }
       }
     }
     let reply; try { reply = text ? JSON.parse(text) : undefined; } catch { reply = text; }
