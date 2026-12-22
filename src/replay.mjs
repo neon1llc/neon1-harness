@@ -90,11 +90,10 @@ for (const e of events) {
     const email = e.actor === "op" ? OP : emailOf[e.actor];
     // The org's test clock follows the scenario's gaps, so timed passes (reminders, nudges, notices) run as they would have
     if (CLOCK && st.bound["org:main"]) {
-      // Keep the org's clock at the scenario's elapsed time since the org's first event. Tracking the total, not each
-      // gap, stops the hours and sub-hour gaps that each step would drop from adding up (a 10-business-day notice
-      // period then lands where the scenario puts it)
+      // Keep the org's clock at the scenario's own date and time. Tracking the total, not each gap, stops the hours
+      // and sub-hour gaps that each step would drop from adding up, and matching the date (not just the elapsed time)
+      // keeps weekends where the scenario has them, so business-day notice periods land where it puts them
       const t = Date.parse(e.at);
-      st.clockFrom = st.clockFrom ?? Date.parse(events[0].at);
       // Once a run, take how far the org's clock already runs ahead from the server
       if (!clockRead) {
         const g = await fetch(`${SITE}/t/${st.bound["org:main"]}/dev/clock`, { headers: { "x-1neon": "1", cookie: jar(OP) } });
@@ -102,7 +101,7 @@ for (const e of events) {
         clockRead = true;
       }
       st.clockMs = st.clockMs ?? 0;
-      let behind = Math.min(t - st.clockFrom, 400 * 864e5) - st.clockMs;
+      let behind = Math.min(t - Date.now(), 400 * 864e5) - st.clockMs;
       for (const [unit, ms] of [["d", 864e5], ["h", 36e5], ["m", 6e4]]) {
         const n = Math.min(Math.floor(behind / ms), 9999);
         if (n < 1 || (unit === "m" && behind < 36e5 && st.clockMs > 0 && n < 30)) continue;
