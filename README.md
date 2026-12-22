@@ -9,6 +9,7 @@ AWS_PROFILE=neon1 node bin/n1.mjs whoami --state .auth/jdoe.json
 AWS_PROFILE=neon1 node bin/n1.mjs mail --state .auth/jdoe.json
 AWS_PROFILE=neon1 node bin/n1.mjs signup --as <unused test alias> --name "Free One" --out .auth/free.json
 AWS_PROFILE=neon1 node bin/n1.mjs signin --surface bright --as <test identity> --out .auth/learner.json
+AWS_PROFILE=neon1 node bin/n1.mjs replay CSW-E06 --tag m1 --to 10
 AWS_PROFILE=neon1 node bin/n1.mjs reset --state .auth/super.json --org <test org slug> [--keep people,settings,files] [--days 14]
 ```
 
@@ -66,6 +67,21 @@ Settings live in one SSM SecureString, `/neon1-harness/<env>/config` (`N1_ENV`, 
 The key is taken from `N1_MACHINE_KEY`, then the Keychain, then SSM. Sessions are written with mode 600, and `.auth/` is ignored by git.
 
 To rotate the key, put a new value in SSM and the Keychain. The trigger picks it up within five minutes.
+
+## Replaying a scenario case
+
+`n1 replay <CASE-ID>` replays a case's events (`docs/cases/<lane>/<ID>.jsonl`) against dev 1NEON as each person in its cast, with real machine sign-ins, and stops at the first unexpected result. Run it from the directory that should hold the resume file `state-<CASE-ID>.json` (or pass `--state-dir`); re-running continues where it stopped.
+
+| Option | Effect |
+|---|---|
+| `--from N`, `--to N` | Run only events N to M |
+| `--op <email>` | The operator identity (default `neon1llc.test@gmail.com`) |
+| `--tag <t>` | Rewrites the case's `neon1llc.test+` aliases to `neon1llc.test+<t>...` for a separate run |
+| `--clock` | Advances the test org's own clock by the scenario's gaps, so timed passes run (without it, date-rule refusals are logged as divergences) |
+| `--reset` | Archives the case's org (test-flagged only, `days: 0`) and clears the state |
+| `--cases <dir>`, `--state-dir <dir>` | Where cases are read and state is kept |
+
+Orgs are created with `test: true`. Stale versions are re-read before each call; uploads get stand-in bytes. `bin/replay.mjs` is the same command on its own.
 
 ## Resetting a test organization
 
