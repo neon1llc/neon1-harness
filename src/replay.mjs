@@ -102,13 +102,16 @@ for (const e of events) {
       }
       st.clockMs = st.clockMs ?? 0;
       let behind = Math.min(t - Date.now(), 1100 * 864e5) - st.clockMs;
+      // Until the org's first event after it exists, the clock only moves it onto the scenario's calendar: quiet
+      // advances run no passes and mark it active (a sign-up stamped in real time would otherwise look weeks idle)
+      const quiet = st.clockStarted !== true && !st.clockLog?.length;
       // Up to three days a call, so each call's daily passes finish well inside the request's time limit
       for (let guard = 0, fails = 0; guard < 400 && fails < 3 && behind >= 6e4; guard++) {
         const [unit, ms] = behind >= 864e5 ? ["d", 864e5] : behind >= 36e5 ? ["h", 36e5] : ["m", 6e4];
         const n = unit === "d" ? Math.min(Math.floor(behind / ms), 3) : Math.min(Math.floor(behind / ms), 9999);
         if (unit === "m" && behind < 36e5 && st.clockMs > 0 && n < 30) break;
-        const cr = await fetch(`${SITE}/t/${st.bound["org:main"]}/dev/clock`, { method: "POST", headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(OP) }, body: JSON.stringify({ advance: `${n}${unit}` }) });
-        (st.clockLog ??= []).push({ seq: e.seq, advance: `${n}${unit}`, status: cr.status });
+        const cr = await fetch(`${SITE}/t/${st.bound["org:main"]}/dev/clock`, { method: "POST", headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(OP) }, body: JSON.stringify({ advance: `${n}${unit}`, ...(quiet ? { quiet: true } : {}) }) });
+        (st.clockLog ??= []).push({ seq: e.seq, advance: `${n}${unit}`, status: cr.status, ...(quiet ? { quiet: true } : {}) });
         if (cr.status < 300) { st.clockMs += n * ms; behind -= n * ms; continue; }
         // A failed call may still have moved the clock (a timeout after the write): take the server's word and go on
         fails++;
@@ -117,6 +120,7 @@ for (const e of events) {
         st.clockMs = (await g.json()).offsetMs;
         behind = Math.min(t - Date.now(), 1100 * 864e5) - st.clockMs;
       }
+      st.clockStarted = true;
       st.clockDays = Math.floor(st.clockMs / 864e5);
       // Check it: after any advance the org's own now should sit within an hour of the event's time
       if ((st.clockLog ?? []).some((x) => x.seq === e.seq)) {
@@ -212,7 +216,7 @@ for (const e of events) {
         text = await r.text(); res.note = "org name taken; created as replay copy";
         // An archived copy keeps its name until it's purged, so a reset run takes the tag too
         if (r.status === 409 && TAG) {
-          r = await fetch(SITE + path, { method: "POST", headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(email) }, body: JSON.stringify({ ...body, name: `${body.name} (replay ${TAG})`, slug: `${body.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30)}-r-${TAG}`.toLowerCase().replace(/[^a-z0-9-]/g, "") }) });
+          r = await fetch(SITE + path, { method: "POST", headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(email) }, body: JSON.stringify({ ...body, name: `${body.name} (replay ${TAG})`, slug: `${body.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 26)}-r-${TAG}-${Date.now().toString(36).slice(-4)}`.toLowerCase().replace(/[^a-z0-9-]/g, "") }) });
           text = await r.text(); res.note = `org name taken; created as replay ${TAG} copy`;
         }
       }
