@@ -71,6 +71,33 @@ const rows = () => {
   return out;
 };
 
+// Near misses: siblings stacked in a column whose left edges differ by a little (a quarter of a pixel to four), and
+// siblings in a row whose gaps differ by a little. A large difference is a design; a small one is a slip
+const near = () => {
+  const out = [];
+  const name = (e) => `${e.tagName.toLowerCase()}${e.id ? `#${e.id}` : ""}${typeof e.className === "string" && e.className ? `.${e.className.trim().split(/\s+/).slice(0, 2).join(".")}` : ""}`;
+  const r2 = (n) => Math.round(n * 100) / 100;
+  for (const parent of document.querySelectorAll("header, nav, main, section, article, form, ul, ol, div, footer")) {
+    const kids = [...parent.children].filter((k) => { if (!k.getClientRects().length) return false; const s = getComputedStyle(k); return s.position !== "absolute" && s.position !== "fixed" && s.visibility !== "hidden" && k.getBoundingClientRect().width > 8 && k.getBoundingClientRect().height > 8; });
+    if (kids.length < 2 || kids.length > 40) continue;
+    const b = kids.map((k) => { const r = k.getBoundingClientRect(); return { k, l: r.left, t: r.top, r: r.right, b: r.bottom }; });
+    if (b[0].b < 0 || b[0].t > innerHeight * 3) continue;
+    const column = b.every((x, i) => i === 0 || x.t >= b[i - 1].b - 0.5);
+    const row = b.every((x, i) => i === 0 || (x.l >= b[i - 1].r - 0.5 && x.t < b[i - 1].b && x.b > b[i - 1].t));
+    if (column) {
+      const ls = b.map((x) => x.l), d = Math.max(...ls) - Math.min(...ls);
+      // Indented text (a list, a quote) and centered children are designs, so only same-kind children are compared
+      const same = kids.every((k) => k.tagName === kids[0].tagName) && getComputedStyle(parent).textAlign !== "center" && !/center/.test(getComputedStyle(parent).alignItems + getComputedStyle(parent).justifyItems);
+      if (same && d > 0.25 && d < 4) out.push({ kind: "left-edges", in: name(parent), off: r2(d), lefts: [...new Set(ls.map(r2))].slice(0, 5), first: name(kids[0]) });
+    } else if (row && b.length >= 3) {
+      const gaps = b.slice(1).map((x, i) => x.l - b[i].r), d = Math.max(...gaps) - Math.min(...gaps);
+      const st = getComputedStyle(parent);
+      if (d > 0.25 && d < 4 && !/space-(between|around|evenly)/.test(st.justifyContent) && !kids.some((k) => /auto/.test(k.style.marginLeft + k.style.marginRight) || getComputedStyle(k).flexGrow !== "0")) out.push({ kind: "gaps", in: name(parent), off: r2(d), gaps: gaps.map(r2).slice(0, 8), first: name(kids[0]) });
+    }
+  }
+  return out;
+};
+
 // Every visible element's box inside the nearest bar around a toggle (or the whole page's fixed parts), keyed by a path
 const boxes = ([sel, skip]) => {
   const t = document.querySelector(sel);
@@ -124,6 +151,7 @@ for (const e of A.engine.split(",")) {
       await sleep(5500);
       pages++;
       for (const f of await p.evaluate(rows)) note(f);
+      for (const f of await p.evaluate(near)) note(f);
       const press = await p.evaluate(toggles, Number(A.max));
       console.log(`${id}: ${press.length} toggles, at ${new URL(p.url()).pathname}`);
       for (const t of press) {
