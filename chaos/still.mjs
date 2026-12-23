@@ -42,7 +42,8 @@ const PAGES = [
   { n: "portal-updates", state: "op", url: `${org}/updates` },
   { n: "bright", state: "bright", url: "/bright/" },
   // --url name=/path[@state] adds a page; state defaults to gate
-  ...(A.url ?? []).map((u) => { const [n, rest] = u.split("="); const [url, state = "gate"] = rest.split("@"); return { n, state, url }; }),
+  // name=/path[@state]: the path may hold its own "=" (a query), so split on the first "=" and the last "@"
+  ...(A.url ?? []).map((u) => { const i = u.indexOf("="), n = u.slice(0, i), rest = u.slice(i + 1), j = rest.lastIndexOf("@"); return { n, state: j < 0 ? "gate" : rest.slice(j + 1), url: j < 0 ? rest : rest.slice(0, j) }; }),
 ];
 
 
