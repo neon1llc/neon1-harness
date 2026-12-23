@@ -25,5 +25,5 @@ export async function signIn({ jar, site, base, key, identity, signup }) {
   const c = await started.json();
   const done = await call({ op: "answer", email: identity, session: c.session, answer: answer(key, identity, c), ...(signup ? { signup } : {}) });
   const body = await done.json().catch(() => ({}));
-  if (body.step !== "done") throw new Error(`${base} refused the machine answer (${done.status} ${body.step ?? body.error ?? ""})`);
+  if (body.step !== "done") throw new Error(`${base} refused the machine answer (${done.status} ${body.step ?? body.message ?? body.error ?? ""})`);
 }

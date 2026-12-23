@@ -20,7 +20,7 @@ const HELP = `n1 - machine access to neon1's dev surfaces
   n1 signin --as <email> [--surface 1neon|bright|gate] [--out <file>]
       Pass the dev gate, then sign in to the surface as <email> (a listed test identity).
       Writes Playwright storageState to <file> (mode 600), or prints only who signed in.
-  n1 signup --as <email> --name <name> [--kind individual|business|...] [--org <name>] [--out <file>]
+  n1 signup --as <email> --name <name> [--kind individual|small|medium|large|tech|nonprofit|public|other] [--org <name>] [--out <file>]
       Sign a test alias with no account up for a free 1NEON account, with no emailed code.
       --form '<json>' passes any other sign-up fields (place, link, found, ...).
   n1 clock --state <file> --org <tid> [--advance 3d]
