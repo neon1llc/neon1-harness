@@ -13,7 +13,8 @@
   },
   "scripts": {
     "test": "node --test",
-    "check": "npm test && node bin/n1.mjs --help >/dev/null"
+    "check": "npm test && node bin/n1.mjs --help >/dev/null",
+    "still": "node chaos/still.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-ssm": "3.957.0"

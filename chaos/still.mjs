@@ -16,7 +16,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 
-const pw = await import(process.env.PLAYWRIGHT || "playwright");
+// Playwright: the one named, this repo's own, or the 1NEON checkout's beside this one (whose browsers are already installed)
+const pw = await import(process.env.PLAYWRIGHT || "playwright").catch(() => import(new URL("../../neon1-1NEON/node_modules/playwright/index.mjs", import.meta.url).href));
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "out/still");
 mkdirSync(OUT, { recursive: true });
