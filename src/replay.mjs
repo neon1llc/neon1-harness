@@ -152,9 +152,10 @@ if (args.includes("--reset")) {
 let lastUpload = st.lastUpload;
 let clockRead = false;
 // A day's budget of dev test-clock advances across every run on this machine. Each advance makes the API run an org's
-// daily passes, which is what costs money when runs repeat unattended (92,000 calls cost about $20 on 2026-12-22).
-// The default covers a one-case-per-lane smoke; full passes run locally. N1_CLOCK_BUDGET raises it; 0 turns it off
-const CLOCK_BUDGET = Number(process.env.N1_CLOCK_BUDGET ?? 3000);
+// daily passes, which is what costs money when runs repeat unattended (92,000 calls cost about $20 on 2026-12-22, so
+// 800 are under $0.20; dev stops at $1 a UTC day). The default covers a smoke of the shortest case per lane (about 720);
+// full passes run locally. N1_CLOCK_BUDGET raises it; 0 turns it off
+const CLOCK_BUDGET = Number(process.env.N1_CLOCK_BUDGET ?? 800);
 const CLOCK_TALLY = resolve(homedir(), ".cache", "neon1-harness", `clock-${new Date().toISOString().slice(0, 10)}.tally`);
 function spendClock() {
   if (!DEV || !CLOCK_BUDGET) return;

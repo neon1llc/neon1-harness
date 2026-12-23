@@ -101,7 +101,11 @@ A failure that appears only locally usually means a stand-in differs from dev: f
 
 ### Dev runs
 
-Keep dev for seeding the standing organizations once and for a smoke of one case per lane after a change that local stand-ins can't show. `--dev` (or `N1_TARGET=dev`) signs in with real machine sign-ins; run it from the directory that should hold the resume file `state-<CASE-ID>.json` (or pass `--state-dir`), and re-running continues where it stopped. Test-clock advances are capped at 3,000 a day, about an 8-case smoke (`N1_CLOCK_BUDGET` raises it; 0 turns it off).
+Keep dev for seeding the standing organizations once and for a smoke of one case per lane after a change that local stand-ins can't show. `--dev` (or `N1_TARGET=dev`) signs in with real machine sign-ins; run it from the directory that should hold the resume file `state-<CASE-ID>.json` (or pass `--state-dir`), and re-running continues where it stopped. Dev has a hard spend stop of $1.00 a UTC day, so test-clock advances are capped at 800 a day, under about $0.20 (`N1_CLOCK_BUDGET` raises it; 0 turns it off). The shortest case in each lane fits, at about 720 advances:
+
+```bash
+for c in BLK-E11 CDA-E03 CSW-E01 MOD-E01 NET-E02 SEC-E01 TSP-E01 WFA-E01; do AWS_PROFILE=neon1 node bin/n1.mjs replay $c --clock --dev; done
+```
 
 | Option | Effect |
 |---|---|
