@@ -71,7 +71,8 @@ const rows = () => {
 const boxes = (sel) => {
   const t = document.querySelector(sel);
   if (!t) return null;
-  const panel = t.getAttribute("aria-controls") ? document.getElementById(t.getAttribute("aria-controls")) : null;
+  // What the toggle opens: the element it names, or the fold a summary belongs to
+  const panel = t.tagName === "SUMMARY" ? t.parentElement : t.getAttribute("aria-controls") ? document.getElementById(t.getAttribute("aria-controls")) : null;
   const root = t.closest("header, nav, [role=toolbar], [role=tablist], .card-top") || t.parentElement;
   const path = (e) => { const bits = []; for (let x = e; x && x !== root; x = x.parentElement) bits.unshift(`${x.tagName.toLowerCase()}${x.id ? `#${x.id}` : ""}:${[...x.parentElement.children].indexOf(x)}`); return bits.join(">"); };
   const out = {};
