@@ -124,7 +124,9 @@ for (const e of A.engine.split(",")) {
       await sleep(5500);
       pages++;
       for (const f of await p.evaluate(rows)) note(f);
-      for (const t of await p.evaluate(toggles, Number(A.max))) {
+      const press = await p.evaluate(toggles, Number(A.max));
+      console.log(`${id}: ${press.length} toggles, at ${new URL(p.url()).pathname}`);
+      for (const t of press) {
         const first = await p.evaluate(boxes, [t.sel, A.skip]);
         if (!first) continue;
         await sleep(300);
