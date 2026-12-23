@@ -5,6 +5,8 @@
 //
 // Usage: node chaos/still.mjs [--base https://dev.neon1.tech] [--engine chromium,webkit] [--vp iphone,desk]
 //                             [--only site,kc] [--org <slug>] [--max 12] [--json out/still.json]
+//                             [--skip "#pfStrip"] (a selector for parts that move by themselves, such as a ticker)
+//                             [--url name=/path[@state]]... (extra pages; state is gate, op, or bright)
 // Sessions come from .auth/{gate,op,bright}.json (n1 signin).
 
 
@@ -21,7 +23,7 @@ mkdirSync(OUT, { recursive: true });
 const { values: A } = parseArgs({ options: {
   base: { type: "string", default: "https://dev.neon1.tech" }, engine: { type: "string", default: "chromium,webkit" },
   vp: { type: "string", default: "iphone,desk" }, only: { type: "string" }, org: { type: "string", default: "matris" },
-  max: { type: "string", default: "12" }, json: { type: "string" },
+  max: { type: "string", default: "12" }, json: { type: "string" }, url: { type: "string", multiple: true }, skip: { type: "string", default: "#pfStrip" },
 } });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -38,6 +40,8 @@ const PAGES = [
   { n: "portal-projects", state: "op", url: `${org}/projects` },
   { n: "portal-updates", state: "op", url: `${org}/updates` },
   { n: "bright", state: "bright", url: "/bright/" },
+  // --url name=/path[@state] adds a page; state defaults to gate
+  ...(A.url ?? []).map((u) => { const [n, rest] = u.split("="); const [url, state = "gate"] = rest.split("@"); return { n, state, url }; }),
 ];
 
 
@@ -68,7 +72,7 @@ const rows = () => {
 };
 
 // Every visible element's box inside the nearest bar around a toggle (or the whole page's fixed parts), keyed by a path
-const boxes = (sel) => {
+const boxes = ([sel, skip]) => {
   const t = document.querySelector(sel);
   if (!t) return null;
   // What the toggle opens: the element it names, or the fold a summary belongs to
@@ -81,7 +85,7 @@ const boxes = (sel) => {
     if (t.contains(e) && e !== t) continue;
     if (!e.getClientRects().length) continue;
     // Something that is animating on its own (a ticker, a spinner) is not moved by the toggle
-    if (e.closest("[data-still-skip]") || [...(e.getAnimations?.() ?? [])].some((x) => x.playState === "running")) continue;
+    if ((skip && e.closest(skip)) || [...(e.getAnimations?.() ?? [])].some((x) => x.playState === "running")) continue;
     const r = e.getBoundingClientRect();
     if (r.bottom < 0 || r.top > innerHeight) continue;
     // Page coordinates, so a scroll the toggle causes is not read as a move
@@ -99,7 +103,8 @@ const toggles = (max) => [...document.querySelectorAll("button[aria-expanded], [
 
 // --- The run ------------------------------------------------------------------
 
-const moved = (a, b) => Object.keys(a).filter((k) => b[k] && a[k].some((n, i) => Math.abs(n - b[k][i]) > 0.01)).map((k) => ({ what: k, from: a[k], to: b[k] }));
+// Left, top, or width changed. A box that only grew taller holds what opened, so it is not a move
+const moved = (a, b) => Object.keys(a).filter((k) => b[k] && a[k].slice(0, 3).some((n, i) => Math.abs(n - b[k][i]) > 0.01)).map((k) => ({ what: k, from: a[k], to: b[k] }));
 const pick = (list, names) => (names ? list.filter((x) => names.split(",").includes(x.n)) : list);
 const findings = [];
 let pages = 0;
@@ -120,27 +125,28 @@ for (const e of A.engine.split(",")) {
       pages++;
       for (const f of await p.evaluate(rows)) note(f);
       for (const t of await p.evaluate(toggles, Number(A.max))) {
-        const first = await p.evaluate(boxes, t.sel);
+        const first = await p.evaluate(boxes, [t.sel, A.skip]);
         if (!first) continue;
         await sleep(300);
         // Whatever moves by itself between two looks (a ticker, late content) is left out of this toggle's comparison
-        const shut = await p.evaluate(boxes, t.sel);
+        const shut = await p.evaluate(boxes, [t.sel, A.skip]);
         if (!shut) continue;
         for (const k of Object.keys(shut)) if (!first[k] || first[k].some((n, i) => n !== shut[k][i])) delete shut[k];
         // Open or shut, for a button that says so and for a fold's summary
         const state = () => p.locator(t.sel).evaluate((e) => (e.tagName === "SUMMARY" ? String(e.parentElement.open) : e.getAttribute("aria-expanded"))).catch(() => null);
         const was = await state();
-        await p.locator(t.sel).click({ timeout: 3000 }).catch(() => {});
+        // Pressed in the page, not by pointer: a pointer press can scroll the page to reach the control, which reads as a move
+        await p.locator(t.sel).evaluate((e) => e.click()).catch(() => {});
         await p.mouse.move(0, 0).catch(() => {});   // a pointer left on the control keeps its hover look
         await sleep(700);
-        const open = await p.evaluate(boxes, t.sel);
+        const open = await p.evaluate(boxes, [t.sel, A.skip]);
         if (!open) continue;   // the press left the page or removed the control
         const m1 = moved(shut, open);
         if (m1.length) note({ kind: "moved-on-open", toggle: t.label, moved: m1.slice(0, 4), count: m1.length });
-        if ((await state()) !== was) await p.locator(t.sel).click({ timeout: 3000, force: true }).catch(() => p.keyboard.press("Escape"));
+        if ((await state()) !== was) await p.locator(t.sel).evaluate((e) => e.click()).catch(() => p.keyboard.press("Escape"));
         await p.mouse.move(0, 0).catch(() => {});
         await sleep(700);
-        const again = await p.evaluate(boxes, t.sel);
+        const again = await p.evaluate(boxes, [t.sel, A.skip]);
         const m2 = again ? moved(shut, again) : [];
         if (m2.length) note({ kind: "not-back-on-close", toggle: t.label, moved: m2.slice(0, 4), count: m2.length });
       }
