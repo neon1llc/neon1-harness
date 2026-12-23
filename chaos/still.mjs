@@ -79,7 +79,7 @@ const boxes = ([sel, skip]) => {
   const panel = t.tagName === "SUMMARY" ? t.parentElement : t.getAttribute("aria-controls") ? document.getElementById(t.getAttribute("aria-controls")) : null;
   const root = t.closest("header, nav, [role=toolbar], [role=tablist], .card-top") || t.parentElement;
   const path = (e) => { const bits = []; for (let x = e; x && x !== root; x = x.parentElement) bits.unshift(`${x.tagName.toLowerCase()}${x.id ? `#${x.id}` : ""}:${[...x.parentElement.children].indexOf(x)}`); return bits.join(">"); };
-  const out = {};
+  const out = { "(self-top)": [Math.round((t.getBoundingClientRect().top + scrollY) * 100) / 100] };
   for (const e of [root, ...root.querySelectorAll("*")]) {
     if (panel && (e === panel || panel.contains(e))) continue;
     if (t.contains(e) && e !== t) continue;
@@ -143,6 +143,8 @@ for (const e of A.engine.split(",")) {
         await sleep(700);
         const open = await p.evaluate(boxes, [t.sel, A.skip]);
         if (!open) continue;   // the press left the page or removed the control
+        // A "show all" button under its own list goes down with the list: what opened is above it, so nothing is compared
+        if (open["(self-top)"][0] !== shut["(self-top)"]?.[0]) { await p.locator(t.sel).evaluate((e) => e.click()).catch(() => {}); continue; }
         const m1 = moved(shut, open);
         if (m1.length) note({ kind: "moved-on-open", toggle: t.label, moved: m1.slice(0, 4), count: m1.length });
         if ((await state()) !== was) await p.locator(t.sel).evaluate((e) => e.click()).catch(() => p.keyboard.press("Escape"));
