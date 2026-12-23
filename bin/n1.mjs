@@ -34,8 +34,10 @@ const HELP = `n1 - machine access to neon1's dev surfaces
       Reset a test organization for a scenario re-run. What it clears stays restorable from Clients >
       Archived for --days (default 14). Refuses organizations not marked as tests.
 
-  n1 replay <CASE-ID> [--from N] [--to N] [--op <email>] [--tag <t>] [--clock] [--reset]
-      Replay a scenario case (docs/cases/<lane>/<ID>.jsonl) against dev 1NEON as each person. See README.
+  n1 replay <CASE-ID> [--clock] [--to N] [--app <1NEON checkout>]
+  n1 replay --all [-j N]
+      Replay scenario cases (docs/cases/<lane>/<ID>.jsonl) as each person, against dev 1NEON running in this
+      process: no network, no cost. --dev (or N1_TARGET=dev) replays one against dev.neon1.tech. See README.
 
 Settings come from SSM /neon1-harness/<N1_ENV>/config (default dev) or N1_CONFIG_FILE; see README.`;
 
@@ -58,7 +60,7 @@ function load(file, site) {
 if (process.argv[2] === "replay") {
   process.argv.splice(2, 1);
   await import("../src/replay.mjs");
-  process.exit(0);
+  process.exit(process.exitCode ?? 0);
 }
 
 const { values, positionals } = parseArgs({

@@ -9,7 +9,8 @@ AWS_PROFILE=neon1 node bin/n1.mjs whoami --state .auth/jdoe.json
 AWS_PROFILE=neon1 node bin/n1.mjs mail --state .auth/jdoe.json
 AWS_PROFILE=neon1 node bin/n1.mjs signup --as <unused test alias> --name "Free One" --out .auth/free.json
 AWS_PROFILE=neon1 node bin/n1.mjs signin --surface bright --as <test identity> --out .auth/learner.json
-AWS_PROFILE=neon1 node bin/n1.mjs replay CSW-E06 --tag m1 --to 10
+node bin/n1.mjs replay CSW-E06 --clock
+node bin/n1.mjs replay --all
 AWS_PROFILE=neon1 node bin/n1.mjs reset --state .auth/super.json --org <test org slug> [--keep people,settings,files] [--days 14]
 ```
 
@@ -80,16 +81,38 @@ To rotate the key, put a new value in SSM and the Keychain. The trigger picks it
 
 ## Replaying a scenario case
 
-`n1 replay <CASE-ID>` replays a case's events (`docs/cases/<lane>/<ID>.jsonl`) against dev 1NEON as each person in its cast, with real machine sign-ins, and stops at the first unexpected result. Run it from the directory that should hold the resume file `state-<CASE-ID>.json` (or pass `--state-dir`); re-running continues where it stopped.
+`n1 replay <CASE-ID>` replays a case's events (`docs/cases/<lane>/<ID>.jsonl`) as each person in its cast and stops at the first unexpected result. By default it runs locally: dev's 1NEON app runs inside the replay process, on an in-memory table, so it needs no network, AWS credentials, or keys, and costs nothing.
+
+```bash
+node bin/n1.mjs replay --all                    # the regression pass: every case, in parallel, clock on
+node bin/n1.mjs replay CSW-E01 --clock          # one case, with each call
+node bin/n1.mjs replay CSW-E01 --clock --dev    # against dev.neon1.tech (costs money)
+```
+
+Every run first prints its target.
+
+### Local runs
+
+The app comes from a 1NEON checkout's `apps/api/src/cases/local-site.ts`: the real API with dev's settings (test clock, machine sign-in, dev mail and account guards). The table, sign-in pool, mail, texts, files, payments (including the dev saved-card stand-in), records, and neon1-notify are stand-ins in memory; Trin and the AI credit ledger are off. Pass `--app <checkout>` or set `N1_1NEON_DIR` to choose which code is tested; run `npm ci` there first.
+
+Each case starts from an empty dev, so there is no resume, `--from`, or `--reset`. State and `--all`'s per-case logs go to `~/.cache/neon1-harness/local` (or `--state-dir`).
+
+A failure that appears only locally usually means a stand-in differs from dev: fix the stand-in, not the case. Local runs can't show what depends on AWS or Stripe themselves, such as IAM, real sign-in, DynamoDB limits and transactions, S3 links, mail delivery, or the scheduled worker.
+
+### Dev runs
+
+Keep dev for seeding the standing organizations once and for a smoke of one case per lane after a change that local stand-ins can't show. `--dev` (or `N1_TARGET=dev`) signs in with real machine sign-ins; run it from the directory that should hold the resume file `state-<CASE-ID>.json` (or pass `--state-dir`), and re-running continues where it stopped. Test-clock advances are capped at 3,000 a day, about an 8-case smoke (`N1_CLOCK_BUDGET` raises it; 0 turns it off).
 
 | Option | Effect |
 |---|---|
-| `--from N`, `--to N` | Run only events N to M |
+| `--all`, `-j N` | Local only: every case, N at a time (default half the CPUs) |
+| `--clock` | Advances the test org's own clock by the scenario's gaps, so timed passes run (without it, date-rule refusals are logged as divergences). On with `--all` (`--no-clock` turns it off) |
+| `--to N` | Stop after event N |
 | `--op <email>` | The operator identity (default `neon1llc.test@gmail.com`) |
 | `--tag <t>` | Rewrites the case's `neon1llc.test+` aliases to `neon1llc.test+<t>...` for a separate run |
-| `--clock` | Advances the test org's own clock by the scenario's gaps, so timed passes run (without it, date-rule refusals are logged as divergences) |
-| `--reset` | Archives the case's org (test-flagged only, `days: 0`) and clears the state |
 | `--cases <dir>`, `--state-dir <dir>` | Where cases are read and state is kept |
+| `--app <dir>` | Local: the 1NEON checkout to run |
+| `--dev`, `--from N`, `--reset` | Dev target; start at event N; archive the case's org (test-flagged only, `days: 0`) and clear the state |
 
 Orgs are created with `test: true`. Stale versions are re-read before each call; uploads get stand-in bytes. `bin/replay.mjs` is the same command on its own.
 

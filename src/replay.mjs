@@ -1,33 +1,83 @@
-// src/replay.mjs - Replays a case's jsonl against dev 1NEON over HTTP, as each person, with real machine sign-ins.
-// Usage: AWS_PROFILE=neon1 n1 replay <CASE-ID> [--from N] [--to N] [--op <operator email>] [--tag <alias tag>]
-//          [--clock] [--reset] [--cases <dir>] [--state-dir <dir>]
-// Without --clock dev runs on the real clock, so scenario dates are not reproduced; statuses, bindings and replies are.
-// With --clock the test org's own clock follows the scenario's gaps. State is state-<CASE>.json in --state-dir (default: working dir).
-import { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync, statSync } from "node:fs";
-import { execFileSync } from "node:child_process";
-import { homedir } from "node:os";
+// src/replay.mjs - Replays a case's jsonl against 1NEON as each person, with machine sign-ins: by default against
+// dev's app running in this process (no network, no cost), or with --dev against dev.neon1.tech over HTTP.
+// Usage: n1 replay <CASE-ID>|--all [--clock] [--to N] [--app <1NEON checkout>] [-j N] [--op <operator email>]
+//          [--tag <alias tag>] [--cases <dir>] [--state-dir <dir>]; dev only: --dev [--from N] [--reset]
+// Without --clock the scenario's dates are not reproduced; statuses, bindings and replies are. With --clock the test
+// org's own clock follows the scenario's gaps. A dev run resumes from state-<CASE>.json in --state-dir (default:
+// working dir); a local run starts empty every time and writes it under ~/.cache/neon1-harness/local.
+import { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync, statSync, readdirSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { availableParallelism, homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
+import { Jar } from "./jar.mjs";
+import { signIn } from "./surfaces/app.mjs";
+import { localApp } from "./local.mjs";
 const HARNESS = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
 const POOL = "us-east-1_EXAMPLE00";
-const SITE = "https://dev.neon1.tech/1NEON/api";
 const args = process.argv.slice(2);
 const id = args[0];
-const CLOCK = args.includes("--clock");
+const ALL = id === "--all";
 const opt = (k, d) => (args.includes(k) ? args[args.indexOf(k) + 1] : d);
-if (!id || id.startsWith("--")) { console.log("usage: n1 replay <CASE-ID> [--from N] [--to N] [--op <email>] [--tag <t>] [--clock] [--reset] [--cases <dir>] [--state-dir <dir>]"); process.exit(id ? 1 : 0); }
+const USAGE = "usage: n1 replay <CASE-ID>|--all [--clock] [--to N] [--app <1NEON checkout>] [-j N] [--op <email>] [--tag <t>] [--cases <dir>] [--state-dir <dir>]; dev only: --dev [--from N] [--reset]";
+if (!id || (id.startsWith("--") && !ALL)) { console.log(USAGE); process.exit(id && id !== "--help" ? 1 : 0); }
+// Dev is opt-in: every call there costs DynamoDB reads, and a clock advance costs the most
+const DEV = args.includes("--dev") || process.env.N1_TARGET === "dev";
 const CASES = opt("--cases", `${homedir()}/code/business/neon1/org/_wt/replay-dec20/docs/cases`);
+const CLOCK = args.includes("--clock") || (ALL && !args.includes("--no-clock"));
 const from = Number(opt("--from", 0)), to = Number(opt("--to", 1e9));
 const OP = opt("--op", "neon1llc.test@gmail.com");
+if (!DEV && (args.includes("--reset") || args.includes("--from"))) throw new Error("--reset and --from are for --dev: a local run starts empty and runs from the first event");
+if (DEV && ALL) throw new Error("--all runs locally only; on dev, smoke one case per lane by name");
+const APP = DEV ? undefined : localApp(opt("--app", process.env.N1_1NEON_DIR));
+console.log(`target: ${DEV ? "DEV https://dev.neon1.tech (costs money)" : `local, in-process 1NEON from ${APP.dir} @ ${APP.sha}`}; clock ${CLOCK ? "on" : "off"}`);
+const LOCAL_DIR = resolve(homedir(), ".cache", "neon1-harness", "local");
+
+// Every case, each in its own process with its own empty dev: the regression pass
+if (ALL) {
+  const ids = readdirSync(CASES, { withFileTypes: true }).filter((d) => d.isDirectory()).flatMap((d) => readdirSync(`${CASES}/${d.name}`)).filter((f) => /^[A-Z]{3}-E\d+\.jsonl$/.test(f)).map((f) => f.slice(0, -6)).sort();
+  const jobs = Math.max(1, Number(opt("-j", Math.floor(availableParallelism() / 2))));
+  const logs = resolve(opt("--state-dir", LOCAL_DIR));
+  mkdirSync(logs, { recursive: true });
+  const began = Date.now(), failed = [], queue = [...ids];
+  const flags = ["--app", APP.dir, "--cases", CASES, "--state-dir", logs, "--op", OP, ...(CLOCK ? ["--clock"] : []), ...(args.includes("--tag") ? ["--tag", opt("--tag")] : [])];
+  await Promise.all(Array.from({ length: jobs }, async () => {
+    for (let one = queue.shift(); one; one = queue.shift()) {
+      const { code, text } = await new Promise((done) => {
+        const child = spawn(process.execPath, [fileURLToPath(import.meta.url), one, ...flags], { stdio: ["ignore", "pipe", "pipe"] });
+        let out = "";
+        child.stdout.on("data", (x) => (out += x));
+        child.stderr.on("data", (x) => (out += x));
+        child.on("close", (c) => done({ code: c, text: out }));
+      });
+      writeFileSync(`${logs}/${one}.log`, text);
+      const line = text.split("\n").findLast((l) => l.startsWith(`RESULT ${one} `)) ?? `RESULT ${one} fail: exited ${code} with no result, see ${logs}/${one}.log`;
+      console.log(line);
+      if (code !== 0 || !line.startsWith(`RESULT ${one} pass`)) failed.push(one);
+    }
+  }));
+  console.log(`${ids.length - failed.length}/${ids.length} cases passed in ${Math.round((Date.now() - began) / 1000)} s (${jobs} at a time); logs in ${logs}${failed.length ? `; failed: ${failed.sort().join(" ")}` : ""}`);
+  process.exit(failed.length || !ids.length ? 1 : 0);
+}
 const lane = { BLK: "blank", CSW: "custom_software", WFA: "workflow_automation", CDA: "cloud_devops_ai", MOD: "modernization", NET: "network_systems", SEC: "security_readiness", TSP: "tech_support" }[id.slice(0, 3)];
 if (!lane) throw new Error(`unknown case prefix in ${id}`);
 const TAG = opt("--tag", "");
 const lines = readFileSync(`${CASES}/${lane}/${id}.jsonl`, "utf8").replaceAll("neon1llc.test+", `neon1llc.test+${TAG}`).split("\n").filter(Boolean).map((l) => JSON.parse(l));
 const header = lines[0], events = lines.slice(1);
 const emailOf = Object.fromEntries((header.cast ?? []).map((p) => [p.key, p.email.toLowerCase()]));
-const stateFile = `${resolve(opt("--state-dir", process.cwd()))}/state-${id}.json`;
-const st = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, "utf8")) : { bound: {}, versions: {}, results: [], next: 0 };
-mkdirSync(`${HARNESS}/.auth`, { recursive: true });
+const stateDir = resolve(opt("--state-dir", DEV ? process.cwd() : LOCAL_DIR));
+mkdirSync(stateDir, { recursive: true });
+const stateFile = `${stateDir}/state-${id}.json`;
+const st = DEV && existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, "utf8")) : { bound: {}, versions: {}, results: [], next: 0 };
+// Where requests go. Locally the app's own fetch replaces the global one, so nothing here can reach a network
+let origin = "https://dev.neon1.tech";
+if (!DEV) {
+  const local = await APP.load();
+  globalThis.fetch = local.fetch;
+  origin = local.origin;
+}
+const host = new URL(origin).host;
+const SITE = `${origin}/1NEON/api`;
 const aws = (...a) => execFileSync("aws", a, { encoding: "utf8" });
 function ensureUser(email) {
   try { aws("cognito-idp", "admin-get-user", "--user-pool-id", POOL, "--username", email); } catch {
@@ -36,13 +86,32 @@ function ensureUser(email) {
   }
 }
 const jars = {};
-function jar(email) {
-  if (jars[email]) return jars[email];
-  ensureUser(email);
+const cookies = (list) => list.filter((c) => c.domain === host || c.domain.includes("neon1.tech")).map((c) => `${c.name}=${c.value}`).join("; ");
+/** A person's session cookies, signing them in the first time. With `signup` (the sign-up form), a new free account */
+async function jar(email, signup) {
+  if (jars[email] && !signup) return jars[email];
+  if (!DEV) {
+    // The local stand-in takes any answer for a test identity, so the key is a placeholder
+    const j = new Jar(host);
+    await signIn({ jar: j, site: host, base: "/1NEON/api", key: "local-replay-has-no-machine-key!", identity: email, signup });
+    return (jars[email] = cookies([...j.cookies.values()]));
+  }
   const f = `${HARNESS}/.auth/${id}-${email.replace(/[^a-z0-9]/g, "_")}.json`;
-  execFileSync("node", [`${HARNESS}/bin/n1.mjs`, "signin", "--as", email, "--out", f], { encoding: "utf8", env: process.env });
-  const s = JSON.parse(readFileSync(f, "utf8"));
-  return (jars[email] = s.cookies.filter((c) => c.domain.includes("neon1.tech")).map((c) => `${c.name}=${c.value}`).join("; "));
+  mkdirSync(`${HARNESS}/.auth`, { recursive: true });
+  const a = ["--as", email, "--out", f];
+  if (signup) {
+    const { name, kind, org, ...rest } = signup;
+    a.unshift("signup");
+    a.push("--name", name);
+    if (kind) a.push("--kind", kind);
+    if (org) a.push("--org", org);
+    if (Object.keys(rest).length) a.push("--form", JSON.stringify(rest));
+  } else {
+    ensureUser(email);
+    a.unshift("signin");
+  }
+  execFileSync("node", [`${HARNESS}/bin/n1.mjs`, ...a], { encoding: "utf8", env: process.env });
+  return (jars[email] = cookies(JSON.parse(readFileSync(f, "utf8")).cookies));
 }
 const fill = (v) => {
   if (typeof v === "string") {
@@ -67,13 +136,13 @@ if (args.includes("--reset")) {
   // Archive this case's org (test-flagged only, days: 0) through 1NEON's own archive, then start the case over
   const tid = st.bound["org:main"];
   if (tid) {
-    const me = await (await fetch(SITE + "/me", { headers: { "x-1neon": "1", cookie: jar(OP) } })).json();
+    const me = await (await fetch(SITE + "/me", { headers: { "x-1neon": "1", cookie: await jar(OP) } })).json();
     const org = me.orgs.find((o) => o.id === tid);
-    const probe = await fetch(SITE + "/t/" + tid, { headers: { "x-1neon": "1", cookie: jar(OP) } }).then((r) => r.json()).catch(() => ({}));
+    const probe = await fetch(SITE + "/t/" + tid, { headers: { "x-1neon": "1", cookie: await jar(OP) } }).then((r) => r.json()).catch(() => ({}));
     if (!org) console.log("org not in operator's list; nothing to reset");
     else if ((probe.org ?? probe).test !== true) throw new Error("refusing to reset an org that is not test-flagged");
     else {
-      const r = await fetch(SITE + "/orgs/" + tid + "/archive", { method: "POST", headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(OP) }, body: JSON.stringify({ confirm: org.name, request: "Dev test org reset for scenario replay", days: 0 }) });
+      const r = await fetch(SITE + "/orgs/" + tid + "/archive", { method: "POST", headers: { "content-type": "application/json", "x-1neon": "1", cookie: await jar(OP) }, body: JSON.stringify({ confirm: org.name, request: "Dev test org reset for scenario replay", days: 0 }) });
       console.log("reset", org.name, r.status, (await r.text()).slice(0, 120));
     }
   }
@@ -82,13 +151,13 @@ if (args.includes("--reset")) {
 }
 let lastUpload = st.lastUpload;
 let clockRead = false;
-// A day's budget of test-clock advances across every run on this machine. Each advance makes the API run an org's
+// A day's budget of dev test-clock advances across every run on this machine. Each advance makes the API run an org's
 // daily passes, which is what costs money when runs repeat unattended (92,000 calls cost about $20 on 2026-12-22).
-// One full pass over the cases needs about 20,000. N1_CLOCK_BUDGET raises or lowers it; 0 turns the cap off
-const CLOCK_BUDGET = Number(process.env.N1_CLOCK_BUDGET ?? 30000);
+// The default covers a one-case-per-lane smoke; full passes run locally. N1_CLOCK_BUDGET raises it; 0 turns it off
+const CLOCK_BUDGET = Number(process.env.N1_CLOCK_BUDGET ?? 3000);
 const CLOCK_TALLY = resolve(homedir(), ".cache", "neon1-harness", `clock-${new Date().toISOString().slice(0, 10)}.tally`);
 function spendClock() {
-  if (!CLOCK_BUDGET) return;
+  if (!DEV || !CLOCK_BUDGET) return;
   mkdirSync(resolve(CLOCK_TALLY, ".."), { recursive: true });
   appendFileSync(CLOCK_TALLY, ".");
   const used = statSync(CLOCK_TALLY).size;
@@ -108,7 +177,7 @@ for (const e of events) {
       const t = Date.parse(e.at);
       // Once a run, take how far the org's clock already runs ahead from the server
       if (!clockRead) {
-        const g = await fetch(`${SITE}/t/${st.bound["org:main"]}/dev/clock`, { headers: { "x-1neon": "1", cookie: jar(OP) } });
+        const g = await fetch(`${SITE}/t/${st.bound["org:main"]}/dev/clock`, { headers: { "x-1neon": "1", cookie: await jar(OP) } });
         if (g.ok) st.clockMs = (await g.json()).offsetMs;
         clockRead = true;
       }
@@ -123,12 +192,12 @@ for (const e of events) {
         const n = unit === "d" ? Math.min(Math.floor(behind / ms), 3) : Math.min(Math.floor(behind / ms), 9999);
         if (unit === "m" && behind < 36e5 && st.clockMs > 0 && n < 30) break;
         spendClock();
-        const cr = await fetch(`${SITE}/t/${st.bound["org:main"]}/dev/clock`, { method: "POST", headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(OP) }, body: JSON.stringify({ advance: `${n}${unit}`, ...(quiet ? { quiet: true } : {}) }) });
+        const cr = await fetch(`${SITE}/t/${st.bound["org:main"]}/dev/clock`, { method: "POST", headers: { "content-type": "application/json", "x-1neon": "1", cookie: await jar(OP) }, body: JSON.stringify({ advance: `${n}${unit}`, ...(quiet ? { quiet: true } : {}) }) });
         (st.clockLog ??= []).push({ seq: e.seq, advance: `${n}${unit}`, status: cr.status, ...(quiet ? { quiet: true } : {}) });
         if (cr.status < 300) { st.clockMs += n * ms; behind -= n * ms; continue; }
         // A failed call may still have moved the clock (a timeout after the write): take the server's word and go on
         fails++;
-        const g = await fetch(`${SITE}/t/${st.bound["org:main"]}/dev/clock`, { headers: { "x-1neon": "1", cookie: jar(OP) } });
+        const g = await fetch(`${SITE}/t/${st.bound["org:main"]}/dev/clock`, { headers: { "x-1neon": "1", cookie: await jar(OP) } });
         if (!g.ok) break;
         st.clockMs = (await g.json()).offsetMs;
         behind = Math.min(t - Date.now(), 1100 * 864e5) - st.clockMs;
@@ -137,7 +206,7 @@ for (const e of events) {
       st.clockDays = Math.floor(st.clockMs / 864e5);
       // Check it: after any advance the org's own now should sit within an hour of the event's time
       if ((st.clockLog ?? []).some((x) => x.seq === e.seq)) {
-        const g = await fetch(`${SITE}/t/${st.bound["org:main"]}/dev/clock`, { headers: { "x-1neon": "1", cookie: jar(OP) } });
+        const g = await fetch(`${SITE}/t/${st.bound["org:main"]}/dev/clock`, { headers: { "x-1neon": "1", cookie: await jar(OP) } });
         if (g.ok) {
           const { offsetMs, now: orgNow } = await g.json();
           st.clockMs = offsetMs;
@@ -154,7 +223,7 @@ for (const e of events) {
       // There is no single-item read: an item's version comes from its project's read (items list)
       const urls = m[1] === "project" ? [`/t/${tid}/projects/${rid}`] : m[1] === "org" ? [`/t/${tid}`] : proj.map((pid) => `/t/${tid}/projects/${pid}`);
       for (const u of urls) {
-        const rr = await fetch(SITE + u, { headers: { "x-1neon": "1", cookie: jar(email) } });
+        const rr = await fetch(SITE + u, { headers: { "x-1neon": "1", cookie: await jar(email) } });
         if (!rr.ok) continue;
         const j = await rr.json();
         const rec = m[1] === "project" ? (j.project ?? j) : m[1] === "org" ? j.org : (j.items ?? []).find((x) => x.id === rid);
@@ -167,7 +236,7 @@ for (const e of events) {
     // A member's version moves with every sign-in, so read it fresh just before an edit
     const mm = /^\/t\/([^/]+)\/members\/([^/?]+)$/.exec(path);
     if (mm && e.call.method === "PATCH" && body && "version" in body) {
-      const list = await (await fetch(`${SITE}/t/${mm[1]}/members`, { headers: { "x-1neon": "1", cookie: jar(email) } })).json();
+      const list = await (await fetch(`${SITE}/t/${mm[1]}/members`, { headers: { "x-1neon": "1", cookie: await jar(email) } })).json();
       const arr = Array.isArray(list) ? list : list.members ?? [];
       const found = arr.find((m) => m.userId === mm[2] || m.id === mm[2] || m.user?.id === mm[2]);
       if (found?.version !== undefined) body.version = found.version;
@@ -179,58 +248,52 @@ for (const e of events) {
       text = await r.text();
     } else if (path === "/auth/signup") {
       // Free sign-up through the harness: same claim as the emailed code, no email sent
-      const f = `${HARNESS}/.auth/${id}-${email.replace(/[^a-z0-9]/g, "_")}.json`;
-      const { email: _e, name, kind, org, ...rest } = body;
-      const a = ["signup", "--as", email, "--name", name, "--out", f];
-      if (kind) a.push("--kind", kind); if (org) a.push("--org", org);
-      if (Object.keys(rest).length) a.push("--form", JSON.stringify(rest));
-      execFileSync("node", [`${HARNESS}/bin/n1.mjs`, ...a], { encoding: "utf8", env: process.env });
-      const sj = JSON.parse(readFileSync(f, "utf8"));
-      jars[email] = sj.cookies.filter((c) => c.domain.includes("neon1.tech")).map((c) => `${c.name}=${c.value}`).join("; ");
+      const { email: _e, ...form } = body;
+      await jar(email, form);
       const me = await (await fetch(SITE + "/me", { headers: { "x-1neon": "1", cookie: jars[email] } })).json();
       if (me.orgs?.[0]) st.bound["org:main"] = me.orgs[0].id;
       r = { status: 200 }; text = "{}";
     }
     else {
-      r = await fetch(SITE + path, { method: e.call.method, headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(email) }, body: body === undefined ? undefined : JSON.stringify(body) });
+      r = await fetch(SITE + path, { method: e.call.method, headers: { "content-type": "application/json", "x-1neon": "1", cookie: await jar(email) }, body: body === undefined ? undefined : JSON.stringify(body) });
       text = await r.text();
       // A deploy or a throttled table answers 503 and saves nothing: wait and try again
       for (let i = 0; i < 3 && r.status === 503; i++) {
-        await new Promise((ok) => setTimeout(ok, 5000 * (i + 1)));
-        r = await fetch(SITE + path, { method: e.call.method, headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(email) }, body: body === undefined ? undefined : JSON.stringify(body) });
+        await new Promise((ok) => setTimeout(ok, DEV ? 5000 * (i + 1) : 10));
+        r = await fetch(SITE + path, { method: e.call.method, headers: { "content-type": "application/json", "x-1neon": "1", cookie: await jar(email) }, body: body === undefined ? undefined : JSON.stringify(body) });
         text = await r.text(); res.note = "retried after 503";
       }
       // An approval needs a proof from the last ten minutes, and a long run outlives its first sign-in: sign in again, retry once
       if (r.status === 403 && /fresh_auth_required/.test(text)) {
         delete jars[email];
-        r = await fetch(SITE + path, { method: e.call.method, headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(email) }, body: body === undefined ? undefined : JSON.stringify(body) });
+        r = await fetch(SITE + path, { method: e.call.method, headers: { "content-type": "application/json", "x-1neon": "1", cookie: await jar(email) }, body: body === undefined ? undefined : JSON.stringify(body) });
         text = await r.text(); res.note = "signed in again for a fresh approval";
       }
       for (let i = 0; i < 12 && r.status === 409 && /still being checked/.test(text); i++) {
-        await new Promise((ok) => setTimeout(ok, 10000));
-        r = await fetch(SITE + path, { method: e.call.method, headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(email) }, body: body === undefined ? undefined : JSON.stringify(body) });
+        await new Promise((ok) => setTimeout(ok, DEV ? 10000 : 10));
+        r = await fetch(SITE + path, { method: e.call.method, headers: { "content-type": "application/json", "x-1neon": "1", cookie: await jar(email) }, body: body === undefined ? undefined : JSON.stringify(body) });
         text = await r.text(); res.note = "waited for file scan";
       }
         // A case that expects the 409 (a stale edit on purpose) keeps it
       if (r.status === 409 && e.expect?.status !== 409 && /changed since you opened/.test(text) && body && "version" in body && /\/items\/[^/?]+$/.test(path)) {
         // Re-read the version from the project payload (no single-item read) and retry once
         const pm = /^(\/t\/[^/]+\/projects\/[^/]+)\/items\/([^/?]+)$/.exec(path);
-        const pj = await (await fetch(SITE + pm[1], { headers: { "x-1neon": "1", cookie: jar(email) } })).json().catch(() => ({}));
+        const pj = await (await fetch(SITE + pm[1], { headers: { "x-1neon": "1", cookie: await jar(email) } })).json().catch(() => ({}));
         const find = (o) => { if (!o || typeof o !== "object") return; if (o.id === pm[2] && typeof o.version === "number") return o.version; for (const k of Object.values(o)) { const f = find(k); if (f !== undefined) return f; } };
         const v = find(pj);
         if (v !== undefined) {
           body.version = v;
-          r = await fetch(SITE + path, { method: e.call.method, headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(email) }, body: JSON.stringify(body) });
+          r = await fetch(SITE + path, { method: e.call.method, headers: { "content-type": "application/json", "x-1neon": "1", cookie: await jar(email) }, body: JSON.stringify(body) });
           text = await r.text(); res.note = "version re-read after attachment";
         }
       }
       if (r.status === 409 && path === "/orgs") {
         const b2 = { ...body, name: `${body.name} (replay)` };
-        r = await fetch(SITE + path, { method: "POST", headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(email) }, body: JSON.stringify(b2) });
+        r = await fetch(SITE + path, { method: "POST", headers: { "content-type": "application/json", "x-1neon": "1", cookie: await jar(email) }, body: JSON.stringify(b2) });
         text = await r.text(); res.note = "org name taken; created as replay copy";
         // An archived copy keeps its name until it's purged, so a reset run takes the tag too
         if (r.status === 409 && TAG) {
-          r = await fetch(SITE + path, { method: "POST", headers: { "content-type": "application/json", "x-1neon": "1", cookie: jar(email) }, body: JSON.stringify({ ...body, name: `${body.name} (replay ${TAG})`, slug: `${body.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 26)}-r-${TAG}-${Date.now().toString(36).slice(-4)}`.toLowerCase().replace(/[^a-z0-9-]/g, "") }) });
+          r = await fetch(SITE + path, { method: "POST", headers: { "content-type": "application/json", "x-1neon": "1", cookie: await jar(email) }, body: JSON.stringify({ ...body, name: `${body.name} (replay ${TAG})`, slug: `${body.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 26)}-r-${TAG}-${Date.now().toString(36).slice(-4)}`.toLowerCase().replace(/[^a-z0-9-]/g, "") }) });
           text = await r.text(); res.note = `org name taken; created as replay ${TAG} copy`;
         }
       }
@@ -265,3 +328,7 @@ for (const e of events) {
   if (!res.ok && !res.skip) { console.log("stopping at first failure; fix and re-run to resume at", e.seq); break; }
 }
 writeFileSync(stateFile, JSON.stringify(st, null, 1));
+// One line a runner can read: the whole case passed, or where it stopped
+const count = (f) => st.results.filter(f).length;
+console.log(`RESULT ${id} ${st.failed ? `fail at ${st.failed.seq}` : "pass"}: ${count((r) => r.ok)} ok, ${count((r) => r.skip)} skipped, ${count((r) => r.divergence)} divergences, ${st.clockDrift?.length ?? 0} clock drifts`);
+if (st.failed) process.exitCode = 1;
