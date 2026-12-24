@@ -120,6 +120,17 @@ for c in BLK-E11 CDA-E03 CSW-E01 MOD-E01 NET-E02 SEC-E01 TSP-E01 WFA-E01; do AWS
 
 Orgs are created with `test: true`. Stale versions are re-read before each call; uploads get stand-in bytes. `bin/replay.mjs` is the same command on its own.
 
+## Spending limits
+
+Work that costs money on dev first takes room from a monthly limit kept by the spending meter (neon1-aws-core `dev-guard`). A `--dev` replay asks for $0.02 at a time and gives back what it didn't use. With no room left, or a meter it can't read, it exits with code 3; run it again to resume. Local runs cost nothing and never ask.
+
+```bash
+node bin/n1.mjs budget                          # what is spent, left, and stopped
+node bin/n1.mjs budget run --on evals --usd 0.20 --what "try a new judge" -- node my-eval.mjs
+```
+
+`budget run` is for a command that doesn't ask by itself. The limits are in `dev-guard/variables.tf`, and only the owner can add to one, in admin under Financials.
+
 ## Resetting a test organization
 
 `n1 reset` clears a test organization for a scenario re-run, as super, through 1NEON's own Reset (`POST /orgs/:tid/reset`). It keeps the organization's name, client ID, and agreements, plus whatever `--keep` names, and the cleared records stay restorable from Clients > Archived for `--days` (default 14, at most 90 for a test organization). It refuses organizations not marked as tests; a client's reset needs its written request and is done in the portal. The super session must be fresh (signed in within ten minutes).

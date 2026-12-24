@@ -13,6 +13,7 @@ import { resolve } from "node:path";
 import { Jar } from "./jar.mjs";
 import { signIn } from "./surfaces/app.mjs";
 import { localApp } from "./local.mjs";
+import { hold } from "./budget.mjs";
 const HARNESS = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
 const POOL = "us-east-1_EXAMPLE00";
 const args = process.argv.slice(2);
@@ -164,10 +165,25 @@ function spendClock() {
   const used = statSync(CLOCK_TALLY).size;
   if (used > CLOCK_BUDGET) { console.error(`clock budget spent: ${used} test-clock advances today, over ${CLOCK_BUDGET}. Set N1_CLOCK_BUDGET to go on`); process.exit(3); }
 }
+// A dev run also takes its room from the month's replay budget, a step at a time, and settles when it exits. Measured
+// 2026-12-23: a clock advance costs about $0.0002, and an event's own calls about a tenth of that
+const COST = { move: 0.0002, event: 0.00002, step: 0.02 };
+let spent = 0, room = 0, held;
+const stop = (error) => { console.error(error.message); process.exit(3); };
+if (DEV) {
+  try { held = hold("replays", COST.step, `replay ${id}${CLOCK ? " with its clock" : ""}`); room = COST.step; } catch (error) { stop(error); }
+  process.on("exit", () => held.settle(spent));
+}
+function spend(usd) {
+  if (!DEV) return;
+  if (spent + usd > room) { try { held.extend(COST.step); room += COST.step; } catch (error) { stop(error); } }
+  spent += usd;
+}
 for (const e of events) {
   if (e.seq < Math.max(from, st.next) || e.seq > to) continue;
   const res = { seq: e.seq, actor: e.actor, fit: e.fit };
   if (!e.call || e.call.method === "JOB") { res.skip = e.call ? "job" : "offline"; st.results.push(res); st.next = e.seq + 1; continue; }
+  spend(COST.event);
   try {
     const email = e.actor === "op" ? OP : emailOf[e.actor];
     // The org's test clock follows the scenario's gaps, so timed passes (reminders, nudges, notices) run as they would have
@@ -193,6 +209,7 @@ for (const e of events) {
         const n = unit === "d" ? Math.min(Math.floor(behind / ms), 3) : Math.min(Math.floor(behind / ms), 9999);
         if (unit === "m" && behind < 36e5 && st.clockMs > 0 && n < 30) break;
         spendClock();
+        spend(COST.move);
         const cr = await fetch(`${SITE}/t/${st.bound["org:main"]}/dev/clock`, { method: "POST", headers: { "content-type": "application/json", "x-1neon": "1", cookie: await jar(OP) }, body: JSON.stringify({ advance: `${n}${unit}`, ...(quiet ? { quiet: true } : {}) }) });
         (st.clockLog ??= []).push({ seq: e.seq, advance: `${n}${unit}`, status: cr.status, ...(quiet ? { quiet: true } : {}) });
         if (cr.status < 300) { st.clockMs += n * ms; behind -= n * ms; continue; }
