@@ -25,7 +25,7 @@ async function ssm(names) {
 
 /**
  * The environment's settings: one JSON SecureString (N1_CONFIG_PARAM, default /neon1-harness/<env>/config) or a
- * JSON file (N1_CONFIG_FILE). Shape: { site, gateIdentity, params: { machineKey, gateLink }, keychain: { machineKey } }
+ * JSON file (N1_CONFIG_FILE). Shape: { site, gateIdentity, pool, params: { machineKey, gateLink }, keychain: { machineKey } }
  */
 export async function settings(env = process.env.N1_ENV ?? "dev") {
   if (process.env.N1_CONFIG_FILE) {

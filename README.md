@@ -72,7 +72,7 @@ It exits 1 when it finds anything, so a run can gate a change. Read each finding
 Settings live in one SSM SecureString, `/neon1-harness/<env>/config` (`N1_ENV`, default `dev`). Set `N1_CONFIG_FILE` to use a JSON file instead:
 
 ```json
-{ "site": "dev.example", "gateIdentity": "<a dev-access member>", "params": { "machineKey": "<ssm name>", "gateLink": "<ssm name>" }, "keychain": { "machineKey": "<keychain service>" } }
+{ "site": "dev.example", "gateIdentity": "<a dev-access member>", "pool": "<dev user pool ID>", "params": { "machineKey": "<ssm name>", "gateLink": "<ssm name>" }, "keychain": { "machineKey": "<keychain service>" } }
 ```
 
 The key is taken from `N1_MACHINE_KEY`, then the Keychain, then SSM. Sessions are written with mode 600, and `.auth/` is ignored by git.

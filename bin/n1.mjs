@@ -4,7 +4,7 @@
 
 
 import { parseArgs } from "node:util";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, chmodSync } from "node:fs";
 import { dirname } from "node:path";
 import { Jar } from "../src/jar.mjs";
 import { settings, machineKey, gateLink } from "../src/secrets.mjs";
@@ -50,6 +50,8 @@ Settings come from SSM /neon1-harness/<N1_ENV>/config (default dev) or N1_CONFIG
 function save(file, state) {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify(state, null, 2), { mode: 0o600 });
+  // The mode above applies only to a new file
+  chmodSync(file, 0o600);
 }
 
 /** A jar rebuilt from a saved storageState */
