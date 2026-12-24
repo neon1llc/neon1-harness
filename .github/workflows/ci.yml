@@ -30,4 +30,6 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
+      # The stillness test drives a real browser; a no-op once it is cached
+      - run: npx playwright install --only-shell chromium
       - run: npm run check
