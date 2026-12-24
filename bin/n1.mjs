@@ -38,6 +38,10 @@ const HELP = `n1 - machine access to neon1's dev surfaces
   n1 replay --all [-j N]
       Replay scenario cases (docs/cases/<lane>/<ID>.jsonl) as each person, against dev 1NEON running in this
       process: no network, no cost. --dev (or N1_TARGET=dev) replays one against dev.neon1.tech. See README.
+  n1 budget
+      This month's spending limits: spent, left, and what is stopped.
+  n1 budget run --on <replays|evals> --usd <estimate> --what "<job>" -- <command...>
+      Take room for a command that costs money and doesn't ask by itself, run it, and count the estimate.
 
 Settings come from SSM /neon1-harness/<N1_ENV>/config (default dev) or N1_CONFIG_FILE; see README.`;
 
@@ -60,6 +64,12 @@ function load(file, site) {
 if (process.argv[2] === "replay") {
   process.argv.splice(2, 1);
   await import("../src/replay.mjs");
+  process.exit(process.exitCode ?? 0);
+}
+
+// So does budget, whose command comes after --
+if (process.argv[2] === "budget") {
+  await import("../src/budget-cli.mjs");
   process.exit(process.exitCode ?? 0);
 }
 
