@@ -163,6 +163,8 @@ if (args.includes("--reset")) {
     else {
       const r = await fetch(SITE + "/orgs/" + tid + "/archive", { method: "POST", headers: { "content-type": "application/json", "x-1neon": "1", cookie: await jar(OP) }, body: JSON.stringify({ confirm: org.name, request: "Dev test org reset for scenario replay", days: 0 }) });
       console.log("reset", org.name, r.status, (await r.text()).slice(0, 120));
+      // Keep the state, so the same org can be reset again
+      if (!r.ok) throw new Error(`the reset was refused (${r.status}), so nothing was cleared`);
     }
   }
   for (const k of Object.keys(st)) delete st[k];
