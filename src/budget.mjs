@@ -35,7 +35,8 @@ export function hold(budget, usd, what, meter = ask) {
     if (!reply.ok) throw new Error(reply.message ?? reply.error ?? `The spending meter said no (${reply.reason})`);
     return reply;
   };
-  const { id } = room({ do: "reserve", budget, micro: micro(usd), what, request: randomUUID() });
+  // N1_BUDGET_TEST=1 marks a trial of the meter itself: it counts the same and never alerts the phone
+  const { id } = room({ do: "reserve", budget, micro: micro(usd), what, request: randomUUID(), ...(process.env.N1_BUDGET_TEST ? { test: true } : {}) });
   let open = true;
   return {
     extend: (more) => void room({ do: "extend", id, micro: micro(more) }),

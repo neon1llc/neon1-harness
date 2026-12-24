@@ -125,7 +125,7 @@ Orgs are created with `test: true`. Stale versions are re-read before each call;
 Work that costs money on dev first takes room from a monthly limit kept by the spending meter (neon1-aws-core `dev-guard`). A `--dev` replay asks for $0.02 at a time and gives back what it didn't use. With no room left, or a meter it can't read, it exits with code 3; run it again to resume. Local runs cost nothing and never ask.
 
 ```bash
-node bin/n1.mjs budget                          # what is spent, left, and stopped
+node bin/n1.mjs budget                          # what is spent, left, and paused (N1_BUDGET_TEST=1 on any run: no phone alert)
 node bin/n1.mjs budget run --on evals --usd 0.20 --what "try a new judge" -- node my-eval.mjs
 ```
 

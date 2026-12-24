@@ -25,7 +25,7 @@ function show() {
   if (!now.ok) throw new Error(now.error ?? "the meter gave no answer");
   for (const b of now.budgets) {
     const limit = `${usd(b.base)}${b.added ? ` + ${usd(b.added)} added` : ""}`;
-    console.log(`${b.name.padEnd(14)} ${usd(b.spent)} of ${limit}, ${usd(b.left)} left${b.stopped ? "  STOPPED" : ""}`);
+    console.log(`${b.name.padEnd(14)} ${usd(b.spent)} of ${limit}, ${usd(b.left)} left${b.stopped ? "  PAUSED" : ""}`);
   }
   return 0;
 }
