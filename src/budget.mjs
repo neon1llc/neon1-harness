@@ -45,7 +45,8 @@ export function hold(budget, usd, what, meter = ask) {
       if (!open) return;
       open = false;
       try {
-        meter({ do: "settle", id, ...(used === undefined ? {} : { micro: micro(used) }) });
+        const reply = meter({ do: "settle", id, ...(used === undefined ? {} : { micro: micro(used) }) });
+        if (!reply.ok) throw new Error("refused");
       } catch {
         console.error("The spending meter didn't take the final amount; the full estimate will count");
       }

@@ -9,3 +9,5 @@ Versions follow [Semantic Versioning](https://semver.org).
 - Scenario case replay and chaos tests
 - `chaos/still.mjs`: a stillness probe that finds side-by-side controls of unequal height and anything that moves when something opens or closes
 - `n1 budget`, and dev replays that take room from the month's replay limit before they spend
+- `replay --dev --reset` asks the meter before it archives anything, and `clock --advance` asks it too
+- `n1 budget` refuses a subcommand it doesn't have, and `budget run` counts nothing for a command that never started

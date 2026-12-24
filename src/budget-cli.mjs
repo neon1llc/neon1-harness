@@ -43,8 +43,15 @@ function run() {
     return 3;
   }
   const done = spawnSync(command[0], command.slice(1), { stdio: "inherit" });
-  held.settle();
+  // A command that never started used nothing
+  if (done.error) console.error(`Couldn't run ${command[0]}: ${done.error.message}`);
+  held.settle(done.error ? 0 : undefined);
   return done.status ?? 1;
 }
 
-process.exitCode = positionals[0] === "run" ? run() : show();
+function unknown() {
+  console.error(`n1 budget has no "${positionals[0]}": it shows the limits, or runs a command inside one. Limits change in admin`);
+  return 2;
+}
+
+process.exitCode = positionals[0] === "run" ? run() : positionals.length ? unknown() : show();

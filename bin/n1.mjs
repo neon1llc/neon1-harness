@@ -10,6 +10,7 @@ import { Jar } from "../src/jar.mjs";
 import { settings, machineKey, gateLink } from "../src/secrets.mjs";
 import { gate } from "../src/surfaces/gate.mjs";
 import { signIn, api } from "../src/surfaces/app.mjs";
+import { hold } from "../src/budget.mjs";
 
 
 // Each app surface and where its API lives; the gate is always passed first
@@ -110,7 +111,9 @@ if (command === "signin") {
 } else if (command === "clock") {
   if (!values.state || !values.org) throw new Error("clock needs --state <file> and --org <tid>");
   const init = values.advance ? { method: "POST", body: JSON.stringify({ advance: values.advance }) } : {};
-  const res = await api(load(values.state, site), site, APPS["1neon"], `/t/${values.org}/dev/clock`, init);
+  // An advance runs the organization's timed passes, which costs money, so it needs room like a replay's
+  const held = values.advance ? hold("replays", 0.0002, `clock ${values.advance}`) : undefined;
+  const res = await api(load(values.state, site), site, APPS["1neon"], `/t/${values.org}/dev/clock`, init).finally(() => held?.settle());
   const out = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`clock refused (${res.status} ${out.error ?? ""})`);
   console.log(JSON.stringify(out));

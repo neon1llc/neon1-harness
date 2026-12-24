@@ -136,6 +136,21 @@ const pick = (reply, path) => {
   return typeof v === "string" ? v : undefined;
 };
 const noteVersions = (r, d = 0) => { if (!r || typeof r !== "object" || d > 4) return; if (Array.isArray(r)) return r.forEach((x) => noteVersions(x, d + 1)); if (typeof r.id === "string" && typeof r.version === "number") st.versions[r.id] = r.version; Object.values(r).forEach((x) => x && typeof x === "object" && noteVersions(x, d + 1)); };
+// A dev run takes its room from the month's replay budget, a step at a time, before anything
+// it does on dev, and settles when it exits. Measured
+// 2026-12-23: a clock advance costs about $0.0002, and an event's own calls about a tenth of that
+const COST = { move: 0.0002, event: 0.00002, step: 0.02 };
+let spent = 0, room = 0, held;
+const stop = (error) => { console.error(error.message); process.exit(3); };
+if (DEV) {
+  try { held = hold("replays", COST.step, `replay ${id}${CLOCK ? " with its clock" : ""}`); room = COST.step; } catch (error) { stop(error); }
+  process.on("exit", () => held.settle(spent));
+}
+function spend(usd) {
+  if (!DEV) return;
+  if (spent + usd > room) { try { held.extend(COST.step); room += COST.step; } catch (error) { stop(error); } }
+  spent += usd;
+}
 if (args.includes("--reset")) {
   // Archive this case's org (test-flagged only, days: 0) through 1NEON's own archive, then start the case over
   const tid = st.bound["org:main"];
@@ -152,6 +167,8 @@ if (args.includes("--reset")) {
   }
   for (const k of Object.keys(st)) delete st[k];
   Object.assign(st, { bound: {}, versions: {}, results: [], next: 0 });
+  // Written now, so a run that stops early never resumes against the archived org
+  writeFileSync(stateFile, JSON.stringify(st, null, 1));
 }
 let lastUpload = st.lastUpload;
 let clockRead = false;
@@ -167,20 +184,6 @@ function spendClock() {
   appendFileSync(CLOCK_TALLY, ".");
   const used = statSync(CLOCK_TALLY).size;
   if (used > CLOCK_BUDGET) { console.error(`clock budget spent: ${used} test-clock advances today, over ${CLOCK_BUDGET}. Set N1_CLOCK_BUDGET to go on`); process.exit(3); }
-}
-// A dev run also takes its room from the month's replay budget, a step at a time, and settles when it exits. Measured
-// 2026-12-23: a clock advance costs about $0.0002, and an event's own calls about a tenth of that
-const COST = { move: 0.0002, event: 0.00002, step: 0.02 };
-let spent = 0, room = 0, held;
-const stop = (error) => { console.error(error.message); process.exit(3); };
-if (DEV) {
-  try { held = hold("replays", COST.step, `replay ${id}${CLOCK ? " with its clock" : ""}`); room = COST.step; } catch (error) { stop(error); }
-  process.on("exit", () => held.settle(spent));
-}
-function spend(usd) {
-  if (!DEV) return;
-  if (spent + usd > room) { try { held.extend(COST.step); room += COST.step; } catch (error) { stop(error); } }
-  spent += usd;
 }
 for (const e of events) {
   if (e.seq < Math.max(from, st.next) || e.seq > to) continue;
