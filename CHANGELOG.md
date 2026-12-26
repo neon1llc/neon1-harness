@@ -11,3 +11,4 @@ Versions follow [Semantic Versioning](https://semver.org).
 - `n1 budget`, and dev replays that take room from the month's replay limit before they spend
 - `replay --dev --reset` asks the meter before it archives anything, and `clock --advance` asks it too
 - `n1 budget` refuses a subcommand it doesn't have, and `budget run` counts nothing for a command that never started
+- `n1 job`: one big job on a short-lived spot machine, with its Terraform (`tools/big-jobs`), a dollar cap, and a time limit

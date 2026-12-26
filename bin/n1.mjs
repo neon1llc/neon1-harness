@@ -39,6 +39,8 @@ const HELP = `n1 - machine access to neon1's dev surfaces
   n1 replay --all [-j N]
       Replay scenario cases (docs/cases/<lane>/<ID>.jsonl) as each person, against dev 1NEON running in this
       process: no network, no cost. --dev (or N1_TARGET=dev) replays one against dev.neon1.tech. See README.
+  n1 job price|run|watch|stop|check
+      One big job on a short-lived spot machine, with a dollar cap and time limit. n1 job --help.
   n1 budget
       This month's spending limits: spent, left, and what is stopped.
   n1 budget run --on <replays|evals> --usd <estimate> --what "<job>" -- <command...>
@@ -67,6 +69,13 @@ function load(file, site) {
 if (process.argv[2] === "replay") {
   process.argv.splice(2, 1);
   await import("../src/replay.mjs");
+  process.exit(process.exitCode ?? 0);
+}
+
+// And job
+if (process.argv[2] === "job") {
+  process.argv.splice(2, 1);
+  await import("../tools/big-jobs/cli.mjs");
   process.exit(process.exitCode ?? 0);
 }
 

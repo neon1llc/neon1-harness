@@ -13,7 +13,7 @@
   },
   "scripts": {
     "test": "node --test",
-    "check": "npm test && node bin/n1.mjs --help >/dev/null",
+    "check": "npm test && if [ -d tools/agent-setup ]; then python3 -m unittest discover -s tools/agent-setup; fi && node bin/n1.mjs --help >/dev/null",
     "still": "node chaos/still.mjs"
   },
   "dependencies": {

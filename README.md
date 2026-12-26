@@ -134,3 +134,11 @@ node bin/n1.mjs budget run --on evals --usd 0.20 --what "try a new judge" -- nod
 ## Resetting a test organization
 
 `n1 reset` clears a test organization for a scenario re-run, as super, through 1NEON's own Reset (`POST /orgs/:tid/reset`). It keeps the organization's name, client ID, and agreements, plus whatever `--keep` names, and the cleared records stay restorable from Clients > Archived for `--days` (default 14, at most 90 for a test organization). It refuses organizations not marked as tests; a client's reset needs its written request and is done in the portal. The super session must be fresh (signed in within ten minutes).
+
+## This repository and its public copy
+
+`neon1-harness-private` is the source and every change lands there. `neon1-harness` is its public copy, written only by `scripts/publish-public.sh` (`--push` to publish), which leaves out machine setup and refuses account details.
+
+## Tools
+
+Self-contained tools live in [tools/](tools/README.md). `n1 job` runs a heavy job on a short-lived AWS machine.

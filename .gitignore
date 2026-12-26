@@ -4,3 +4,10 @@ node_modules/
 
 # Chaos run results
 out/
+
+# Job logs and Terraform working files
+.jobs/
+.terraform/
+*.tfplan
+tfplan
+__pycache__/

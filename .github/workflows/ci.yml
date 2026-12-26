@@ -14,6 +14,7 @@ jobs:
   check:
     # The Mac holds real credentials, so a public copy of this repository never runs there
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","neon1-mac"]') || 'ubuntu-latest' }}
+    timeout-minutes: 90
     steps:
       # Actions are pinned to commit SHAs; the checkout keeps no token and takes the whole history for the scan
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

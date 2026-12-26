@@ -1,4 +1,4 @@
-// The stillness probe's page measures, run on a page built to be wrong in each way. Skipped where no browser is installed
+// test/still.test.mjs - The stillness probe's page measures, run on a page built to be wrong in each way. Skipped where no browser is installed
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
