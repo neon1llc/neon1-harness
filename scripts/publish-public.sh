@@ -3,7 +3,7 @@
 # Usage: scripts/publish-public.sh [--push]   without --push it only shows what would change
 #
 # The private repository is the source: nothing is edited in the public one except by this script.
-# tools/agent-setup describes one person's machine, so it stays private.
+# tools/agent-setup and tools/log-archive describe one person's machine, so they stay private.
 set -euo pipefail
 
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
@@ -12,9 +12,9 @@ git clone -q https://github.com/neon1llc/neon1-harness.git "$work/public"
 cd "$work/public"
 git rm -rqf .
 git -C "$root" archive HEAD | tar x
-rm -rf tools/agent-setup
+rm -rf tools/agent-setup tools/log-archive
 for file in CHANGELOG.md tools/README.md; do
-  grep -v "agent-setup" "$file" > "$work/kept" || true
+  grep -vE "agent-setup|log-archive" "$file" > "$work/kept" || true
   cp "$work/kept" "$file"
 done
 git add -A

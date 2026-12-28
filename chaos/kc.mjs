@@ -21,7 +21,7 @@ const slow = (c, net) => c.route('**/*', async (r) => {
   try { const res = await r.fetch({ maxRedirects: 0 }); const body = await res.body(); await sleep(net[0] + (body.length / net[1]) * 1000); await r.fulfill({ response: res, body }); } catch { await r.abort().catch(() => {}); }
 });
 // Words typed into the first place to write are on screen
-const has = (p, text) => p.evaluate((t) => document.querySelector('.ProseMirror')?.innerText.includes(t) || [...document.querySelectorAll('.ProseMirror input')].some((i) => i.value.includes(t)), text);
+const has = (p, text) => p.evaluate((t) => document.querySelector('.ProseMirror')?.innerText.includes(t) || [...document.querySelectorAll('.ProseMirror :is(input, textarea)')].some((i) => i.value.includes(t)), text);
 const ready = (p) => p.locator('.ProseMirror[contenteditable="true"]').first().waitFor({ timeout: 60_000 });
 const kept = async (p, text) => { await ready(p); await sleep(600); return (await has(p, text)) ? [] : [`lost "${text}"`]; };
 // Scrolls hard in both directions
@@ -33,12 +33,12 @@ let pass = 0, fail = 0;
 const health = (want) => {
   const f = [], sheet = [...document.querySelectorAll('.kc-sheet')].find((s) => s.getClientRects().length), q = (s) => [...sheet.querySelectorAll(s)];
   if (!sheet) return ['no sheet on screen'];
-  const wrap = sheet.parentElement, w = wrap.getBoundingClientRect(), s = sheet.getBoundingClientRect();
-  if (s.bottom > w.bottom + 2) f.push(`cut off: the sheet runs ${Math.round(s.bottom - w.bottom)}px past its frame`);
-  if (w.bottom > s.bottom + 40) f.push(`empty: ${Math.round(w.bottom - s.bottom)}px of blank frame under the sheet`);
-  if (s.width > w.width + 2 && getComputedStyle(wrap).overflowX !== 'auto') f.push('the sheet is wider than its frame');
+  const wrap = sheet.parentElement, stage = wrap.matches('.kc-stage'), /* writing on a phone: the sheet scrolls full screen */ w = wrap.getBoundingClientRect(), s = sheet.getBoundingClientRect();
+  if (!stage && s.bottom > w.bottom + 2) f.push(`cut off: the sheet runs ${Math.round(s.bottom - w.bottom)}px past its frame`);
+  if (!stage && w.bottom > s.bottom + 40) f.push(`empty: ${Math.round(w.bottom - s.bottom)}px of blank frame under the sheet`);
+  if (!stage && s.width > w.width + 2 && getComputedStyle(wrap).overflowX !== 'auto') f.push('the sheet is wider than its frame');
   const flow = wrap.matches('.kc-flow'), pagesEl = q('.sheet-page'); if (!flow && !pagesEl.length) f.push('no pages drawn');
-  if (flow !== wrap.clientWidth < 600) f.push(flow ? 'flows on a wide frame' : 'draws pages on a phone');
+  if (flow !== Boolean(want.column && wrap.clientWidth < 600)) f.push(flow ? 'one column without being asked' : 'draws pages though one column was chosen');
   /* A table's heads are there for a screen reader only, clipped to nothing */ if (flow) { const out = q('*').filter((e) => { const r = e.getBoundingClientRect(); return r.width > 2 && e.tagName !== 'TH' && !e.closest('th') && (r.right > w.right + 1 || r.left < w.left - 1); }); if (out.length) f.push(`${out.length} parts run past the side, first: ${out[0].tagName}.${out[0].className}`); const small = q('.f-answer, input.blank, input.check, .kc-head-field').filter((e) => e.getClientRects().length && parseFloat(getComputedStyle(e).fontSize) < 16 && !e.matches('.check, h1')); if (small.length) f.push(`${small.length} places to write under 16px`); }
   const doc = q('.ProseMirror')[0]; const editable = doc?.isContentEditable;
   if (want.editable && !editable) f.push('not writable');
@@ -47,7 +47,7 @@ const health = (want) => {
   if (want.words) { const miss = want.words.filter((x) => !said.includes(x)); if (miss.length) f.push(`missing ${miss.length} of ${want.words.length} passages, first: "${miss[0].slice(0, 60)}"`); }
   const last = doc?.lastElementChild?.getBoundingClientRect(), lastPage = pagesEl.at(-1)?.getBoundingClientRect();
   if (!flow && last && lastPage && last.bottom > lastPage.bottom + 2) f.push(`text runs ${Math.round(last.bottom - lastPage.bottom)}px past the last page`);
-  if (want.fields != null) { const n = q('.f-answer, input.blank').length; if (n !== want.fields) f.push(`${n} places to write, ${want.fields} expected`); }
+  if (want.fields != null) { const n = q('.f-answer, input.blank, textarea.blank').length; if (n !== want.fields) f.push(`${n} places to write, ${want.fields} expected`); }
   // Every place to write shows as one: a wash or a line
   const plain = q('.f-answer, input.blank').filter((e) => { const c = getComputedStyle(e); return /rgba\(0, 0, 0, 0\)|transparent/.test(c.backgroundColor) && c.backgroundImage === 'none'; });
   if (want.editable && plain.length) f.push(`${plain.length} places to write carry no wash`);
@@ -65,26 +65,27 @@ const health = (want) => {
 const built = {};
 async function truth(b, u) {
   if (built[u]) return built[u]; const c = await b.newContext({ javaScriptEnabled: false, storageState: STATE, ...VP.desk }); const p = await c.newPage(); await p.goto(BASE + u);
-  built[u] = await p.evaluate(() => { const d = document.querySelector('.kc-sheet > .doc'); return { words: [...d.querySelectorAll('h2,h3,p,li,th,.f-label')].filter((e) => !e.querySelector('h2,h3,p,li,input,.blank')).map((e) => e.innerText.replace(/\s+/g, ' ').trim()).filter((x) => x.length > 3), fields: d.querySelectorAll('.f').length + [...d.querySelectorAll('.blank')].filter((e) => !e.closest('.f')).length }; });
-  await c.close(); return built[u];
+  built[u] = await p.evaluate(() => { const d = document.querySelector('.kc-sheet > .doc'); return { words: [...d.querySelectorAll('h2,h3,p,li,th,.f-label')].filter((e) => !e.querySelector('h2,h3,p,li,input,.blank')).map((e) => e.innerText.replace(/\s+/g, ' ').trim()).filter((x) => x.length > 3), }; });
+  await c.close(); const d = await b.newContext({ storageState: STATE, ...VP.desk }); const q = await d.newPage(); await q.goto(BASE + u); await ready(q); built[u].fields = await q.locator('.ProseMirror .f-answer, .ProseMirror input.blank, .ProseMirror textarea.blank').count(); await d.close(); return built[u];
 }
-const type = async (p, text) => { const a = p.locator('.ProseMirror .f-answer, .ProseMirror input.blank').first(); await a.scrollIntoViewIfNeeded(); await a.click({ force: true }); await p.keyboard.type(text); await sleep(500); };
+const type = async (p, text) => { const a = p.locator('.ProseMirror .f-answer, .ProseMirror input.blank, .ProseMirror textarea.blank').first(); await a.scrollIntoViewIfNeeded(); await a.click({ force: true }); await p.keyboard.type(text); await sleep(500); };
 const key = (u) => 'neon1.fill.' + u.split('/').filter(Boolean).slice(1).join('-');
 const blockJs = (re) => async (c) => c.route('**/*', (r) => (re.test(r.request().url()) ? r.abort() : r.fallback()));
 
 // Each: before(context) sets the conditions, run(page) acts, want overrides what must hold after
 const CASES = [
   { n: 'load' },
-  { n: 'type-reload', run: async (p) => { await type(p, 'Chaos words'); await p.reload(); await p.waitForTimeout(1500); if (!(await p.evaluate(() => document.querySelector('.ProseMirror').innerText.includes('Chaos words') || [...document.querySelectorAll('.ProseMirror input')].some((i) => i.value.includes('Chaos words'))))) return ['the writing was lost on reload']; } },
+  { n: 'one-column', seed: () => ['neon1.fill.view', 'column'], want: { column: true }, run: async (p) => { await type(p, 'narrow'); await p.reload(); return kept(p, 'narrow'); } },
+  { n: 'type-reload', run: async (p) => { await type(p, 'Chaos words'); await p.reload(); await p.waitForTimeout(1500); if (!(await p.evaluate(() => document.querySelector('.ProseMirror').innerText.includes('Chaos words') || [...document.querySelectorAll('.ProseMirror :is(input, textarea)')].some((i) => i.value.includes('Chaos words'))))) return ['the writing was lost on reload']; } },
   { n: 'draft-older-schema', seed: (u) => [key(u), JSON.stringify({ v: 3, doc: { type: 'doc', content: [{ type: 'oldBlock', content: [{ type: 'text', text: 'x' }] }] }, head: {} })] },
   { n: 'draft-v2-head-missing', seed: (u) => [key(u), JSON.stringify({ v: 2, doc: { type: 'doc', content: [{ type: 'paragraph' }] } })] },
   // Answers written on an earlier edition move into this one; one with no place left keeps the draft as it was, or, unreadable, lands at the end
-  { n: 'draft-earlier-edition', seed: (u) => [key(u), 'EARLIER'], run: async (p) => p.evaluate(() => { const t = document.querySelector('.ProseMirror').innerText + [...document.querySelectorAll('.ProseMirror input')].map((i) => i.value).join(' '); return t.includes('Carried answer') ? [] : ['an answer from the earlier edition is gone']; }) },
+  { n: 'draft-earlier-edition', seed: (u) => [key(u), 'EARLIER'], run: async (p) => p.evaluate(() => { const t = document.querySelector('.ProseMirror').innerText + [...document.querySelectorAll('.ProseMirror :is(input, textarea)')].map((i) => i.value).join(' '); return t.includes('Carried answer') ? [] : ['an answer from the earlier edition is gone']; }) },
   { n: 'draft-unreadable-with-answers', seed: (u) => [key(u), JSON.stringify({ v: 3, doc: { type: 'doc', content: [{ type: 'oldBlock' }, { type: 'fields', content: [{ type: 'field', content: [{ type: 'fieldLabel', content: [{ type: 'text', text: 'Gone label' }] }, { type: 'fieldAnswer', content: [{ type: 'text', text: 'Kept words' }] }] }] }] }, head: {} })], run: async (p) => p.evaluate(() => document.querySelector('.ProseMirror').innerText.includes('Gone label: Kept words') ? [] : ['an unreadable draft lost its answers']) },
-  { n: 'two-tabs', run: async (p) => { const q = await p.context().newPage(); await q.goto(p.url()); await q.waitForTimeout(1000); await type(p, 'From one'); await sleep(500); const seen = await q.evaluate(() => document.querySelector('.ProseMirror').innerText.includes('From one') || [...document.querySelectorAll('.ProseMirror input')].some((i) => i.value.includes('From one'))); await q.close({ runBeforeUnload: false }); await sleep(300); const kept = await p.evaluate((k) => localStorage.getItem(k)?.includes('From one'), key(new URL(p.url()).pathname)); return [...(seen ? [] : ['the other tab shows older writing']), ...(kept ? [] : ['closing the other tab deleted the writing'])]; } },
+  { n: 'two-tabs', run: async (p) => { const q = await p.context().newPage(); await q.goto(p.url()); await q.waitForTimeout(1000); await type(p, 'From one'); await sleep(500); const seen = await q.evaluate(() => document.querySelector('.ProseMirror').innerText.includes('From one') || [...document.querySelectorAll('.ProseMirror :is(input, textarea)')].some((i) => i.value.includes('From one'))); await q.close({ runBeforeUnload: false }); await sleep(300); const kept = await p.evaluate((k) => localStorage.getItem(k)?.includes('From one'), key(new URL(p.url()).pathname)); return [...(seen ? [] : ['the other tab shows older writing']), ...(kept ? [] : ['closing the other tab deleted the writing'])]; } },
   // Printing an untouched page leaves what another tab saved since
   { n: 'print-keeps-newer-draft', run: async (p) => { const k = key(new URL(p.url()).pathname); const kept = await p.evaluate(async (k) => { localStorage.setItem(k, '{"v":4,"mark":"newer"}'); dispatchEvent(new Event('beforeprint')); await new Promise((r) => setTimeout(r, 400)); dispatchEvent(new Event('afterprint')); const v = localStorage.getItem(k); localStorage.removeItem(k); return v?.includes('newer'); }, k); await sleep(400); return kept ? [] : ['printing deleted another tab\'s draft']; } },
-  { n: 'untouched-leaves-no-draft', run: async (p) => { await p.locator('.ProseMirror .f-answer, .ProseMirror input.blank').first().click({ force: true }); await p.reload(); await p.waitForTimeout(900); return p.evaluate((k) => (localStorage.getItem(k) ? ['a draft was saved with nothing written'] : []), key(new URL(p.url()).pathname)); } },
+  { n: 'untouched-leaves-no-draft', run: async (p) => { await p.locator('.ProseMirror .f-answer, .ProseMirror input.blank, .ProseMirror textarea.blank').first().click({ force: true }); await p.reload(); await p.waitForTimeout(900); return p.evaluate((k) => (localStorage.getItem(k) ? ['a draft was saved with nothing written'] : []), key(new URL(p.url()).pathname)); } },
   { n: 'draft-broken-json', seed: (u) => [key(u), '{"v":3,"doc":'] },
   { n: 'draft-null-doc', seed: (u) => [key(u), '{"v":3,"doc":{},"head":null}'] },
   { n: 'storage-blocked', init: () => { Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } }); } },
@@ -104,7 +105,7 @@ const CASES = [
   { n: 'example-fast-back', run: async (p) => { const e = p.locator('.kc-example'); if (!(await e.count())) return; const n = await e.count(); await e.first().click({ force: true }); await e.nth(n - 1).click({ force: true }); await p.waitForTimeout(1200); const two = await p.locator('.kc-example-wrap').count(); await p.locator('.kc-viewing .btn').click({ force: true }); await sleep(800); if (two !== 1) return [`${two} examples shown at once`]; } },
   { n: 'example-back-before-it-arrives', before: async (c) => c.route(/sheet\.json/, async (r) => { await sleep(900); r.fallback(); }), run: async (p) => { const e = p.locator('.kc-example'); if (!(await e.count())) return; await e.first().click({ force: true }); await type(p, 'still writing'); await sleep(1400); await p.evaluate(() => document.querySelector('.kc-viewing .btn')?.click()); await sleep(700); } },
   { n: 'reload-storm', run: async (p) => { await ready(p); await type(p, 'Survives'); for (const ms of [0, 80, 300, 700, 40]) { await p.reload({ waitUntil: 'commit' }).catch(() => {}); await sleep(ms); } await p.reload(); return kept(p, 'Survives'); } },
-  { n: 'type-and-reload-at-once', run: async (p) => { await ready(p); const a = p.locator('.ProseMirror .f-answer, .ProseMirror input.blank').first(); await a.scrollIntoViewIfNeeded(); await a.click({ force: true }); await p.keyboard.type('Instant'); await p.reload(); return kept(p, 'Instant'); } },
+  { n: 'type-and-reload-at-once', run: async (p) => { await ready(p); const a = p.locator('.ProseMirror .f-answer, .ProseMirror input.blank, .ProseMirror textarea.blank').first(); await a.scrollIntoViewIfNeeded(); await a.click({ force: true }); await p.keyboard.type('Instant'); await p.reload(); return kept(p, 'Instant'); } },
   { n: 'back-forward-rounds', run: async (p) => { await ready(p); await type(p, 'Round'); const here = p.url(); await p.goto(BASE + '/knowledge/'); for (let i = 0; i < 4; i++) { await p.goBack(); await thrash(p); await p.goForward(); await sleep(150); } await p.goBack(); if (p.url() !== here) await p.goto(here); return kept(p, 'Round'); } },
   { n: 'back-before-loaded', run: async (p) => { await ready(p); const here = p.url(); for (let i = 0; i < 3; i++) { await p.goto(BASE + '/knowledge/', { waitUntil: 'commit' }); await sleep(100); await p.goBack({ waitUntil: 'commit' }); await sleep(250); } if (p.url() !== here) await p.goto(here); await ready(p); } },
   { n: 'scroll-while-loading', run: async (p) => { await p.reload({ waitUntil: 'commit' }); for (let i = 0; i < 8; i++) { await thrash(p); await sleep(120); } await ready(p); } },

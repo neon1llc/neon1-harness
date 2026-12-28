@@ -1,16 +1,19 @@
 # .github/dependabot.yml - Monthly update PRs, minor and patch grouped.
 
+# A new version waits a week before it is proposed, long enough for a bad release to be pulled. Security updates never wait.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
     schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
     open-pull-requests-limit: 2
     groups:
       all: { patterns: ["*"], update-types: [minor, patch] }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
     open-pull-requests-limit: 2
     groups:
       all: { patterns: ["*"], update-types: [minor, patch] }
