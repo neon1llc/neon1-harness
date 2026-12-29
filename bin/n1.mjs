@@ -38,7 +38,7 @@ const HELP = `n1 - machine access to neon1's dev surfaces
   n1 replay <CASE-ID> [--clock] [--to N] [--app <1NEON checkout>]
   n1 replay --all [-j N]
       Replay scenario cases (docs/cases/<lane>/<ID>.jsonl) as each person, against dev 1NEON running in this
-      process: no network, no cost. --dev (or N1_TARGET=dev) replays one against dev.neon1.tech. See README.
+      process: no network, no cost. --dev (or N1_TARGET=dev) replays one against dev.neon1.tech. See docs/replay.md.
   n1 job price|run|watch|stop|check
       One big job on a short-lived spot machine, with a dollar cap and time limit. n1 job --help.
   n1 budget
@@ -46,7 +46,7 @@ const HELP = `n1 - machine access to neon1's dev surfaces
   n1 budget run --on <replays|evals> --usd <estimate> --what "<job>" -- <command...>
       Take room for a command that costs money and doesn't ask by itself, run it, and count the estimate.
 
-Settings come from SSM /neon1-harness/<N1_ENV>/config (default dev) or N1_CONFIG_FILE; see README.`;
+Settings come from SSM /neon1-harness/<N1_ENV>/config (default dev) or N1_CONFIG_FILE; see docs/signin.md.`;
 
 
 /** Saved session, readable only by this user */

@@ -1,5 +1,5 @@
 // src/secrets.mjs - Where the harness finds its key and settings: the environment, then the macOS Keychain, then
-// SSM. Nothing secret or identifying lives in this repository; see README "Configuration".
+// SSM. Nothing secret or identifying lives in this repository; see docs/signin.md, "Settings".
 
 
 import { execFileSync } from "node:child_process";
