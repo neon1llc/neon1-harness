@@ -43,3 +43,6 @@ jobs:
       # The stillness test drives a real browser; a no-op once it is cached
       - run: npx playwright install --only-shell chromium
       - run: npm run check
+      # A rename or removal can't leave a script naming something that's gone (neon1llc/.github, refs/)
+      - if: ${{ !cancelled() }}
+        uses: neon1llc/.github/refs@f841e19629d77f48f4bd0cf41926564a12315c6b
