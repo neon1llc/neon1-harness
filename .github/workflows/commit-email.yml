@@ -1,0 +1,22 @@
+# .github/workflows/commit-email.yml - Fails a push or pull request whose new commits carry an address other than the GitHub no-reply one.
+name: commit-email
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  commit-email:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: neon1llc/.github/commit-email@1be0e3c2539d336ca458131a18a692f49c8ab72c
