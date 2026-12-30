@@ -9,7 +9,7 @@
     "n1": "bin/n1.mjs"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "scripts": {
     "test": "node --test",

@@ -6,7 +6,7 @@ It's built for neon1's own development site, so it won't run against yours witho
 
 ## Run it
 
-You need Node.js 22 or later. The tests need only a browser:
+You need Node.js 24 or later. The tests need only a browser:
 
 ```bash
 npm ci
