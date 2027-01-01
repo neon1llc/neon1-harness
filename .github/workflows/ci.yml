@@ -34,7 +34,7 @@ jobs:
       # Common code flaws. The rules come from the public registry; no code leaves the runner. A finding
       # accepted on purpose carries a nosemgrep comment with its reason
       - run: docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402 semgrep scan --metrics=off --error --severity ERROR --severity WARNING --config p/javascript --config p/typescript --config p/nodejs --config p/github-actions --config p/python
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - run: npm ci
